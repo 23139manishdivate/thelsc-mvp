@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { toast } from 'sonner'
 import axios from 'axios'
+import { API_URL } from '@/lib/api'
 
 interface Notification {
     id: string
@@ -32,7 +33,7 @@ export function NotificationBell() {
             const token = localStorage.getItem('token')
             if (!token) return
 
-            const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+            const apiUrl = API_URL
             const response = await axios.get(`${apiUrl}/notifications/`, {
                 headers: { Authorization: `Bearer ${token}` }
             })
@@ -58,7 +59,7 @@ export function NotificationBell() {
     const markAsRead = async (id: string) => {
         try {
             const token = localStorage.getItem('token')
-            const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+            const apiUrl = API_URL
             await axios.put(`${apiUrl}/notifications/${id}/read`, {}, {
                 headers: { Authorization: `Bearer ${token}` }
             })
