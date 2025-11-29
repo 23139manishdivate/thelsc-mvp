@@ -6,6 +6,10 @@ import os
 # For production, use PostgreSQL
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./tiffin.db")
 
+# Ensure async driver is used for PostgreSQL
+if DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1)
+
 # SQLite doesn't support asyncpg, so we use aiosqlite for async SQLite
 engine = create_async_engine(
     DATABASE_URL, 
