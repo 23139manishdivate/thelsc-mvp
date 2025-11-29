@@ -1,0 +1,63 @@
+'use client';
+
+import React, { useState, ReactNode } from 'react';
+
+interface Tab {
+    id: string;
+    label: string;
+    icon?: ReactNode;
+}
+
+interface TabsProps {
+    tabs: Tab[];
+    defaultTab?: string;
+    onChange?: (tabId: string) => void;
+    children: (activeTab: string) => ReactNode;
+}
+
+const Tabs: React.FC<TabsProps> = ({ tabs, defaultTab, onChange, children }) => {
+    const [activeTab, setActiveTab] = useState(defaultTab || tabs[0]?.id || '');
+
+    const handleTabClick = (tabId: string) => {
+        setActiveTab(tabId);
+        if (onChange) {
+            onChange(tabId);
+        }
+    };
+
+    return (
+        <div className="w-full">
+            {/* Tab Headers */}
+            <div className="border-b border-[hsl(var(--border))]">
+                <div className="flex space-x-8">
+                    {tabs.map((tab) => (
+                        <button
+                            key={tab.id}
+                            onClick={() => handleTabClick(tab.id)}
+                            className={`
+                flex items-center gap-2 px-1 py-4 font-medium text-sm transition-colors relative
+                ${activeTab === tab.id
+                                    ? 'text-[hsl(var(--primary))]'
+                                    : 'text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]'
+                                }
+              `}
+                        >
+                            {tab.icon}
+                            {tab.label}
+                            {activeTab === tab.id && (
+                                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[hsl(var(--primary))] animate-scale-in" />
+                            )}
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            {/* Tab Content */}
+            <div className="mt-6">
+                {children(activeTab)}
+            </div>
+        </div>
+    );
+};
+
+export default Tabs;

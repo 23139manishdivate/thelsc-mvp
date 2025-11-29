@@ -1,0 +1,263 @@
+{
+    "common": {
+        "loading": "लोड होत आहे...",
+        "cancel": "रद्द करा",
+        "save": "जतन करा",
+        "edit": "संपादित करा",
+        "delete": "हटवा",
+        "submit": "सबमिट करा",
+        "close": "बंद करा",
+        "confirm": "पुष्टी करा",
+        "back": "मागे",
+        "next": "पुढे",
+        "search": "शोधा",
+        "filter": "फिल्टर",
+        "yes": "होय",
+        "no": "नाही",
+        "ok": "ठीक आहे",
+        "error": "त्रुटी",
+        "success": "यश"
+    },
+    "navigation": {
+        "home": "होम",
+        "dashboard": "डॅशबोर्ड",
+        "orders": "ऑर्डर",
+        "billing": "बिलिंग",
+        "profile": "प्रोफाइल",
+        "logout": "लॉगआउट",
+        "login": "लॉगिन",
+        "register": "नोंदणी"
+    },
+    "home": {
+        "hero": {
+            "badge": "तुमचा दैनंदिन जेवण उपाय",
+            "title": "स्थानिक यांच्याशी जुडा",
+            "titleHighlight": "टिफिन विक्रेते",
+            "description": "विश्वासू स्थानिक विक्रेत्यांकडून दररोज वितरीत केले जाणारे चवदार घरगुती जेवण शोधा. ताजे, परवडणारे आणि सोयीचे.",
+            "orderAsCustomer": "ग्राहक म्हणून ऑर्डर करा",
+            "registerAsVendor": "विक्रेता म्हणून नोंदणी करा"
+        },
+        "features": {
+            "title": "TheLSC का निवडावे?",
+            "freshMeals": {
+                "title": "दैनंदिन ताजे जेवण",
+                "description": "दररोज ताजे, घरगुती जेवण मिळवा. लंच किंवा डिनर पर्यायांमधून निवडा."
+            },
+            "localVendors": {
+                "title": "स्थानिक विक्रेते",
+                "description": "तुमच्या क्षेत्रातील विश्वासू विक्रेते शोधा. अस्सल चवांचा आनंद घेत स्थानिक व्यवसायांना पाठिंबा द्या."
+            },
+            "affordablePricing": {
+                "title": "परवडणारी किंमत",
+                "description": "कोणत्याही लपविलेल्या शुल्काशिवाय पारदर्शक किंमत. तुमचे खर्च ट्रॅक करा आणि तुमचे जेवण बजेट सहजपणे व्यवस्थापित करा."
+            }
+        },
+        "cta": {
+            "title": "सुरू करण्यास तयार आहात?",
+            "description": "हजारो समाधानी ग्राहक चवदार दैनंदिन जेवणाचा आनंद घेत आहेत.",
+            "button": "आता सुरू करा"
+        }
+    },
+    "auth": {
+        "login": {
+            "title": "पुन्हा स्वागत आहे",
+            "subtitle": "तुमच्या ग्राहक खात्यात लॉगिन करा",
+            "cardTitle": "ग्राहक लॉगिन",
+            "cardDescription": "सुरू ठेवण्यासाठी तुमचा ईमेल आणि पासवर्ड प्रविष्ट करा",
+            "emailLabel": "ईमेल पत्ता",
+            "emailPlaceholder": "तुमचा ईमेल प्रविष्ट करा",
+            "passwordLabel": "पासवर्ड",
+            "passwordPlaceholder": "तुमचा पासवर्ड प्रविष्ट करा",
+            "buttonText": "लॉगिन",
+            "noAccount": "खाते नाही?",
+            "registerLink": "येथे नोंदणी करा",
+            "vendorQuestion": "तुम्ही विक्रेता आहात का?",
+            "vendorLink": "विक्रेता लॉगिन",
+            "errors": {
+                "requiredFields": "कृपया ईमेल आणि पासवर्ड दोन्ही प्रविष्ट करा",
+                "invalidEmail": "कृपया वैध ईमेल पत्ता प्रविष्ट करा",
+                "loginFailed": "लॉगिन अयशस्वी झाले. कृपया पुन्हा प्रयत्न करा."
+            }
+        },
+        "register": {
+            "title": "खाते तयार करा",
+            "subtitle": "आज TheLSC मध्ये सामील व्हा",
+            "cardTitle": "ग्राहक नोंदणी",
+            "cardDescription": "चवदार जेवण ऑर्डर करण्यासाठी तुमचे खाते तयार करा",
+            "nameLabel": "संपूर्ण नाव",
+            "namePlaceholder": "तुमचे संपूर्ण नाव प्रविष्ट करा",
+            "emailLabel": "ईमेल पत्ता",
+            "emailPlaceholder": "तुमचा ईमेल प्रविष्ट करा",
+            "passwordLabel": "पासवर्ड",
+            "passwordPlaceholder": "पासवर्ड तयार करा",
+            "phoneLabel": "फोन नंबर",
+            "phonePlaceholder": "तुमचा फोन नंबर प्रविष्ट करा",
+            "addressLabel": "डिलिव्हरी पत्ता",
+            "addressPlaceholder": "तुमचा संपूर्ण पत्ता प्रविष्ट करा",
+            "buttonText": "खाते तयार करा",
+            "haveAccount": "आधीपासून खाते आहे?",
+            "loginLink": "येथे लॉगिन करा",
+            "vendorQuestion": "टिफिन विकायचे आहे?",
+            "vendorLink": "विक्रेता नोंदणी"
+        },
+        "vendorLogin": {
+            "title": "विक्रेता पोर्टल",
+            "subtitle": "तुमचे स्वयंपाकघर व्यवस्थापित करण्यासाठी लॉगिन करा",
+            "cardTitle": "विक्रेता लॉगिन",
+            "cardDescription": "तुमच्या विक्रेता डॅशबोर्डवर प्रवेश करा"
+        },
+        "vendorRegister": {
+            "title": "विक्रेता म्हणून सामील व्हा",
+            "subtitle": "तुमचे चवदार जेवण विकणे सुरू करा",
+            "cardTitle": "विक्रेता नोंदणी",
+            "cardDescription": "तुमचे विक्रेता खाते तयार करा",
+            "businessNameLabel": "व्यवसायाचे नाव",
+            "businessNamePlaceholder": "तुमच्या व्यवसायाचे नाव प्रविष्ट करा"
+        }
+    },
+    "customer": {
+        "dashboard": {
+            "title": "विक्रेते शोधा",
+            "description": "तुमच्या क्षेत्रात टिफिन विक्रेते शोधा आणि तुमच्या ऑर्डर द्या"
+        },
+        "vendors": {
+            "title": "उपलब्ध विक्रेते",
+            "searchPlaceholder": "विक्रेते शोधा...",
+            "noVendors": "कोणतेही विक्रेते आढळले नाहीत",
+            "viewDetails": "तपशील पहा",
+            "setDefault": "डीफॉल्ट म्हणून सेट करा",
+            "defaultVendor": "डीफॉल्ट विक्रेता",
+            "lunchPrice": "लंच",
+            "dinnerPrice": "डिनर",
+            "cutoffTime": "कटऑफ वेळ",
+            "lunchCutoff": "लंच कटऑफ",
+            "dinnerCutoff": "डिनर कटऑफ",
+            "orderClosed": "आजसाठी ऑर्डर बंद",
+            "lockedUntil": "{count} अधिक ऑर्डरपर्यंत लॉक",
+            "vendorDetails": {
+                "title": "विक्रेता तपशील",
+                "businessName": "व्यवसायाचे नाव",
+                "location": "स्थान",
+                "pricing": "किंमत",
+                "cutoffTimes": "कटऑफ वेळा"
+            }
+        },
+        "orders": {
+            "title": "माझे ऑर्डर",
+            "description": "तुमचे ऑर्डर ट्रॅक आणि व्यवस्थापित करा",
+            "noOrders": "अद्याप कोणतेही ऑर्डर नाहीत",
+            "today": "आज",
+            "yesterday": "काल",
+            "orderPlaced": "ऑर्डर दिले",
+            "mealType": "जेवण प्रकार",
+            "lunch": "लंच",
+            "dinner": "डिनर",
+            "amount": "रक्कम",
+            "status": {
+                "pending": "प्रलंबित",
+                "confirmed": "पुष्टी केली",
+                "preparing": "तयार करत आहे",
+                "ready": "तयार",
+                "delivered": "डिलिव्हर केले",
+                "cancelled": "रद्द केले"
+            },
+            "placeOrder": {
+                "title": "ऑर्डर द्या",
+                "selectMealType": "जेवण प्रकार निवडा",
+                "selectVendor": "विक्रेता निवडा",
+                "confirmOrder": "ऑर्डरची पुष्टी करा",
+                "orderSuccess": "ऑर्डर यशस्वीरित्या दिली!"
+            }
+        },
+        "billing": {
+            "title": "बिलिंग",
+            "description": "तुमचे खर्च आणि पेमेंट इतिहास पहा",
+            "noBilling": "अद्याप कोणतेही बिलिंग रेकॉर्ड नाहीत",
+            "vendor": "विक्रेता",
+            "totalAmount": "एकूण रक्कम",
+            "orderCount": "ऑर्डर",
+            "lastOrder": "शेवटचे ऑर्डर",
+            "viewDetails": "तपशील पहा",
+            "monthlyTotal": "मासिक एकूण",
+            "paid": "भरले",
+            "pending": "प्रलंबित"
+        },
+        "profile": {
+            "title": "माझी प्रोफाइल",
+            "description": "तुमच्या खात्याच्या सेटिंग्ज व्यवस्थापित करा",
+            "personalInfo": "वैयक्तिक माहिती",
+            "deliveryInfo": "डिलिव्हरी माहिती",
+            "updateSuccess": "प्रोफाइल यशस्वीरित्या अपडेट केली",
+            "updateError": "प्रोफाइल अपडेट करण्यात अयशस्वी"
+        }
+    },
+    "vendor": {
+        "dashboard": {
+            "title": "विक्रेता डॅशबोर्ड",
+            "description": "तुमचे स्वयंपाकघर, ऑर्डर आणि बिलिंग व्यवस्थापित करा",
+            "tabs": {
+                "kitchen": "माझे स्वयंपाकघर",
+                "orders": "ऑर्डर",
+                "billing": "खाती"
+            }
+        },
+        "kitchen": {
+            "title": "स्वयंपाकघर प्रोफाइल",
+            "businessInfo": "व्यवसाय माहिती",
+            "businessName": "व्यवसायाचे नाव",
+            "location": "स्थान",
+            "pricing": "किंमत आणि वेळ",
+            "lunchPrice": "लंचची किंमत",
+            "dinnerPrice": "डिनरची किंमत",
+            "lunchCutoff": "लंच कटऑफ वेळ",
+            "dinnerCutoff": "डिनर कटऑफ वेळ",
+            "updateSuccess": "स्वयंपाकघर प्रोफाइल यशस्वीरित्या अपडेट केली",
+            "updateError": "स्वयंपाकघर प्रोफाइल अपडेट करण्यात अयशस्वी"
+        },
+        "orders": {
+            "title": "ऑर्डर व्यवस्थापन",
+            "noOrders": "अद्याप कोणतेही ऑर्डर नाहीत",
+            "customerName": "ग्राहक",
+            "deliveryAddress": "डिलिव्हरी पत्ता",
+            "mealType": "जेवण प्रकार",
+            "amount": "रक्कम",
+            "orderTime": "ऑर्डर वेळ",
+            "updateStatus": "स्थिती अपडेट करा",
+            "statusUpdated": "ऑर्डर स्थिती यशस्वीरित्या अपडेट केली",
+            "lunch": "लंच",
+            "dinner": "डिनर"
+        },
+        "billing": {
+            "title": "खाती आणि बिलिंग",
+            "noRecords": "अद्याप कोणतेही बिलिंग रेकॉर्ड नाहीत",
+            "customer": "ग्राहक",
+            "totalAmount": "एकूण रक्कम",
+            "orderCount": "ऑर्डर",
+            "lastOrder": "शेवटचे ऑर्डर",
+            "monthlyRevenue": "मासिक उत्पन्न",
+            "totalOrders": "एकूण ऑर्डर"
+        },
+        "customers": {
+            "title": "ग्राहक",
+            "noCustomers": "अद्याप कोणतेही ग्राहक नाहीत",
+            "totalOrders": "एकूण ऑर्डर",
+            "totalSpent": "एकूण खर्च",
+            "lastOrder": "शेवटचे ऑर्डर"
+        }
+    },
+    "notifications": {
+        "title": "सूचना",
+        "noNotifications": "कोणत्याही सूचना नाहीत",
+        "markAllRead": "सर्व वाचलेले म्हणून चिन्हांकित करा",
+        "newOrder": "नवीन ऑर्डर प्राप्त झाली",
+        "orderStatusChanged": "ऑर्डर स्थिती अपडेट केली",
+        "orderConfirmed": "तुमच्या ऑर्डरची पुष्टी झाली आहे",
+        "orderDelivered": "तुमची ऑर्डर डिलिव्हर केली आहे"
+    },
+    "language": {
+        "selectLanguage": "भाषा निवडा",
+        "english": "English",
+        "hindi": "हिंदी (Hindi)",
+        "marathi": "मराठी (Marathi)"
+    }
+}

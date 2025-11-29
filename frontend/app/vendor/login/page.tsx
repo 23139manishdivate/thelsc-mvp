@@ -1,0 +1,158 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/contexts/AuthContext';
+import api from '@/lib/api';
+import Input from '@/components/ui/Input';
+import Button from '@/components/ui/Button';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
+import { ChefHat, LogIn } from 'lucide-react';
+import Link from 'next/link';
+
+export default function VendorLoginPage() {
+    const router = useRouter();
+    const { login, isAuthenticated, role } = useAuth();
+
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
+    const [error, setError] = useState('');
+
+    // Redirect if already authenticated
+    useEffect(() => {
+        if (isAuthenticated && role) {
+            router.push(role === 'vendor' ? '/vendor' : '/customer');
+        }
+    }, [isAuthenticated, role, router]);
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setError('');
+        setIsLoading(true);
+
+        try {
+            // Validate inputs
+            if (!email || !password) {
+                setError('Please enter both email and password');
+                setIsLoading(false);
+                return;
+            }
+
+            // Email format validation
+            const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+            if (!emailRegex.test(email)) {
+                setError('Please enter a valid email address');
+                setIsLoading(false);
+                return;
+            }
+
+            // Login request with vendor role
+            const response = await api.login({ email, password, role: 'vendor' });
+
+            // Save authentication data
+            login(response.access_token, response.user, response.role);
+
+            // Redirect to vendor dashboard
+            router.push('/vendor');
+        } catch (err: any) {
+            console.error('Login error:', err);
+            const errorMessage = err.response?.data?.detail || err.message || 'Failed to login. Please try again.';
+            setError(typeof errorMessage === 'string' ? errorMessage : JSON.stringify(errorMessage));
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    return (
+        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))] px-4 py-12">
+            <div className="w-full max-w-md animate-fade-in">
+                {/* Logo/Brand */}
+                <div className="text-center mb-8">
+                    <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-[hsl(var(--primary))] text-white mb-4">
+                        <ChefHat className="w-8 h-8" />
+                    </div>
+                    <h1 className="text-3xl font-bold text-[hsl(var(--foreground))] font-[var(--font-display)]">
+                        Vendor Portal
+                    </h1>
+                    <p className="text-[hsl(var(--muted-foreground))] mt-2">
+                        Login to your vendor account
+                    </p>
+                </div>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle>
+                            <div className="flex items-center gap-2">
+                                <LogIn className="w-5 h-5" />
+                                Vendor Login
+                            </div>
+                        </CardTitle>
+                        <CardDescription>
+                            Enter your vendor credentials to continue
+                        </CardDescription>
+                    </CardHeader>
+
+                    <CardContent>
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            {/* Email Input */}
+                            <Input
+                                type="email"
+                                label="Email Address"
+                                placeholder="Enter your email"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                error={error && !password ? error : ''}
+                                required
+                            />
+
+                            {/* Password Input */}
+                            <Input
+                                type="password"
+                                label="Password"
+                                placeholder="Enter your password"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                error={error && password ? error : ''}
+                                required
+                            />
+
+                            {/* General Error */}
+                            {error && email && password && (
+                                <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md">
+                                    <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+                                </div>
+                            )}
+
+                            {/* Submit Button */}
+                            <Button
+                                type="submit"
+                                className="w-full"
+                                isLoading={isLoading}
+                                disabled={isLoading}
+                            >
+                                Login as Vendor
+                            </Button>
+
+                            {/* Register Link */}
+                            <div className="text-center space-y-2">
+                                <p className="text-sm text-[hsl(var(--muted-foreground))]">
+                                    Don't have a vendor account?{' '}
+                                    <Link href="/register?role=vendor" className="text-[hsl(var(--primary))] font-medium hover:underline">
+                                        Register here
+                                    </Link>
+                                </p>
+                                <p className="text-sm text-[hsl(var(--muted-foreground))]">
+                                    Are you a customer?{' '}
+                                    <Link href="/login" className="text-[hsl(var(--primary))] font-medium hover:underline">
+                                        Customer Login
+                                    </Link>
+                                </p>
+                            </div>
+                        </form>
+                    </CardContent>
+                </Card>
+            </div>
+        </div>
+    );
+}

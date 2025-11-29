@@ -1,0 +1,263 @@
+{
+    "common": {
+        "loading": "Loading...",
+        "cancel": "Cancel",
+        "save": "Save",
+        "edit": "Edit",
+        "delete": "Delete",
+        "submit": "Submit",
+        "close": "Close",
+        "confirm": "Confirm",
+        "back": "Back",
+        "next": "Next",
+        "search": "Search",
+        "filter": "Filter",
+        "yes": "Yes",
+        "no": "No",
+        "ok": "OK",
+        "error": "Error",
+        "success": "Success"
+    },
+    "navigation": {
+        "home": "Home",
+        "dashboard": "Dashboard",
+        "orders": "Orders",
+        "billing": "Billing",
+        "profile": "Profile",
+        "logout": "Logout",
+        "login": "Login",
+        "register": "Register"
+    },
+    "home": {
+        "hero": {
+            "badge": "Your Daily Meal Solution",
+            "title": "Connect with Local",
+            "titleHighlight": "Tiffin Vendors",
+            "description": "Discover delicious home-cooked meals delivered daily from trusted local vendors. Fresh, affordable, and convenient.",
+            "orderAsCustomer": "Order as Customer",
+            "registerAsVendor": "Register as Vendor"
+        },
+        "features": {
+            "title": "Why Choose TheLSC?",
+            "freshMeals": {
+                "title": "Daily Fresh Meals",
+                "description": "Get fresh, home-cooked meals delivered daily. Choose from lunch or dinner options."
+            },
+            "localVendors": {
+                "title": "Local Vendors",
+                "description": "Discover trusted vendors in your area. Support local businesses while enjoying authentic flavors."
+            },
+            "affordablePricing": {
+                "title": "Affordable Pricing",
+                "description": "Transparent pricing with no hidden fees. Track your expenses and manage your meal budget easily."
+            }
+        },
+        "cta": {
+            "title": "Ready to Get Started?",
+            "description": "Join thousands of satisfied customers enjoying delicious daily meals.",
+            "button": "Get Started Now"
+        }
+    },
+    "auth": {
+        "login": {
+            "title": "Welcome Back",
+            "subtitle": "Login to your customer account",
+            "cardTitle": "Customer Login",
+            "cardDescription": "Enter your email and password to continue",
+            "emailLabel": "Email Address",
+            "emailPlaceholder": "Enter your email",
+            "passwordLabel": "Password",
+            "passwordPlaceholder": "Enter your password",
+            "buttonText": "Login",
+            "noAccount": "Don't have an account?",
+            "registerLink": "Register here",
+            "vendorQuestion": "Are you a vendor?",
+            "vendorLink": "Vendor Login",
+            "errors": {
+                "requiredFields": "Please enter both email and password",
+                "invalidEmail": "Please enter a valid email address",
+                "loginFailed": "Failed to login. Please try again."
+            }
+        },
+        "register": {
+            "title": "Create Account",
+            "subtitle": "Join TheLSC today",
+            "cardTitle": "Customer Registration",
+            "cardDescription": "Create your account to order delicious meals",
+            "nameLabel": "Full Name",
+            "namePlaceholder": "Enter your full name",
+            "emailLabel": "Email Address",
+            "emailPlaceholder": "Enter your email",
+            "passwordLabel": "Password",
+            "passwordPlaceholder": "Create a password",
+            "phoneLabel": "Phone Number",
+            "phonePlaceholder": "Enter your phone number",
+            "addressLabel": "Delivery Address",
+            "addressPlaceholder": "Enter your complete address",
+            "buttonText": "Create Account",
+            "haveAccount": "Already have an account?",
+            "loginLink": "Login here",
+            "vendorQuestion": "Want to sell tiffins?",
+            "vendorLink": "Vendor Registration"
+        },
+        "vendorLogin": {
+            "title": "Vendor Portal",
+            "subtitle": "Login to manage your kitchen",
+            "cardTitle": "Vendor Login",
+            "cardDescription": "Access your vendor dashboard"
+        },
+        "vendorRegister": {
+            "title": "Join as Vendor",
+            "subtitle": "Start selling your delicious meals",
+            "cardTitle": "Vendor Registration",
+            "cardDescription": "Create your vendor account",
+            "businessNameLabel": "Business Name",
+            "businessNamePlaceholder": "Enter your business name"
+        }
+    },
+    "customer": {
+        "dashboard": {
+            "title": "Discover Vendors",
+            "description": "Find tiffin vendors in your area and place your orders"
+        },
+        "vendors": {
+            "title": "Available Vendors",
+            "searchPlaceholder": "Search vendors...",
+            "noVendors": "No vendors found",
+            "viewDetails": "View Details",
+            "setDefault": "Set as Default",
+            "defaultVendor": "Default Vendor",
+            "lunchPrice": "Lunch",
+            "dinnerPrice": "Dinner",
+            "cutoffTime": "Cutoff Time",
+            "lunchCutoff": "Lunch Cutoff",
+            "dinnerCutoff": "Dinner Cutoff",
+            "orderClosed": "Ordering closed for today",
+            "lockedUntil": "Locked until {count} more orders",
+            "vendorDetails": {
+                "title": "Vendor Details",
+                "businessName": "Business Name",
+                "location": "Location",
+                "pricing": "Pricing",
+                "cutoffTimes": "Cutoff Times"
+            }
+        },
+        "orders": {
+            "title": "My Orders",
+            "description": "Track and manage your orders",
+            "noOrders": "No orders yet",
+            "today": "Today",
+            "yesterday": "Yesterday",
+            "orderPlaced": "Order Placed",
+            "mealType": "Meal Type",
+            "lunch": "Lunch",
+            "dinner": "Dinner",
+            "amount": "Amount",
+            "status": {
+                "pending": "Pending",
+                "confirmed": "Confirmed",
+                "preparing": "Preparing",
+                "ready": "Ready",
+                "delivered": "Delivered",
+                "cancelled": "Cancelled"
+            },
+            "placeOrder": {
+                "title": "Place Order",
+                "selectMealType": "Select Meal Type",
+                "selectVendor": "Select Vendor",
+                "confirmOrder": "Confirm Order",
+                "orderSuccess": "Order placed successfully!"
+            }
+        },
+        "billing": {
+            "title": "Billing",
+            "description": "View your expenses and payment history",
+            "noBilling": "No billing records yet",
+            "vendor": "Vendor",
+            "totalAmount": "Total Amount",
+            "orderCount": "Orders",
+            "lastOrder": "Last Order",
+            "viewDetails": "View Details",
+            "monthlyTotal": "Monthly Total",
+            "paid": "Paid",
+            "pending": "Pending"
+        },
+        "profile": {
+            "title": "My Profile",
+            "description": "Manage your account settings",
+            "personalInfo": "Personal Information",
+            "deliveryInfo": "Delivery Information",
+            "updateSuccess": "Profile updated successfully",
+            "updateError": "Failed to update profile"
+        }
+    },
+    "vendor": {
+        "dashboard": {
+            "title": "Vendor Dashboard",
+            "description": "Manage your kitchen, orders, and billing",
+            "tabs": {
+                "kitchen": "My Kitchen",
+                "orders": "Orders",
+                "billing": "Accounts"
+            }
+        },
+        "kitchen": {
+            "title": "Kitchen Profile",
+            "businessInfo": "Business Information",
+            "businessName": "Business Name",
+            "location": "Location",
+            "pricing": "Pricing & Timing",
+            "lunchPrice": "Lunch Price",
+            "dinnerPrice": "Dinner Price",
+            "lunchCutoff": "Lunch Cutoff Time",
+            "dinnerCutoff": "Dinner Cutoff Time",
+            "updateSuccess": "Kitchen profile updated successfully",
+            "updateError": "Failed to update kitchen profile"
+        },
+        "orders": {
+            "title": "Order Management",
+            "noOrders": "No orders yet",
+            "customerName": "Customer",
+            "deliveryAddress": "Delivery Address",
+            "mealType": "Meal Type",
+            "amount": "Amount",
+            "orderTime": "Order Time",
+            "updateStatus": "Update Status",
+            "statusUpdated": "Order status updated successfully",
+            "lunch": "Lunch",
+            "dinner": "Dinner"
+        },
+        "billing": {
+            "title": "Accounts & Billing",
+            "noRecords": "No billing records yet",
+            "customer": "Customer",
+            "totalAmount": "Total Amount",
+            "orderCount": "Orders",
+            "lastOrder": "Last Order",
+            "monthlyRevenue": "Monthly Revenue",
+            "totalOrders": "Total Orders"
+        },
+        "customers": {
+            "title": "Customers",
+            "noCustomers": "No customers yet",
+            "totalOrders": "Total Orders",
+            "totalSpent": "Total Spent",
+            "lastOrder": "Last Order"
+        }
+    },
+    "notifications": {
+        "title": "Notifications",
+        "noNotifications": "No notifications",
+        "markAllRead": "Mark all as read",
+        "newOrder": "New order received",
+        "orderStatusChanged": "Order status updated",
+        "orderConfirmed": "Your order has been confirmed",
+        "orderDelivered": "Your order has been delivered"
+    },
+    "language": {
+        "selectLanguage": "Select Language",
+        "english": "English",
+        "hindi": "हिंदी (Hindi)",
+        "marathi": "मराठी (Marathi)"
+    }
+}

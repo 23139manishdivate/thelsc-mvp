@@ -1,0 +1,239 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import api from '@/lib/api';
+import type { Order } from '@/lib/types';
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
+import Button from '@/components/ui/Button';
+import Badge, { getOrderStatusBadge } from '@/components/ui/Badge';
+import { Calendar, Package, UserX } from 'lucide-react';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+
+import { getISTDateString } from '@/lib/dateUtils';
+
+type MealType = 'lunch' | 'dinner';
+
+export default function OrderList() {
+    const [orders, setOrders] = useState<Order[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [selectedDate, setSelectedDate] = useState(getISTDateString());
+    const [selectedMealType, setSelectedMealType] = useState<MealType>('lunch');
+    const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+
+    useEffect(() => {
+        loadOrders();
+    }, [selectedDate]);
+
+    const loadOrders = async () => {
+        if (orders.length === 0) {
+            setIsLoading(true);
+        }
+        try {
+            const data = await api.vendor.getOrders(selectedDate);
+            setOrders(data);
+        } catch (error) {
+            console.error('Error loading orders:', error);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const handleStatusUpdate = async (orderId: string, newStatus: 'accepted' | 'delivered' | 'cancelled') => {
+        setUpdatingOrderId(orderId);
+        try {
+            await api.vendor.updateOrderStatus(orderId, { status: newStatus });
+            await loadOrders();
+        } catch (error) {
+            console.error('Error updating order:', error);
+            alert('Failed to update order status');
+        } finally {
+            setUpdatingOrderId(null);
+        }
+    };
+
+    const getStatusColor = (status: string) => {
+        switch (status) {
+            case 'pending':
+                return 'text-yellow-600';
+            case 'accepted':
+                return 'text-blue-600';
+            case 'delivered':
+                return 'text-green-600';
+            case 'cancelled':
+                return 'text-red-600';
+            default:
+                return 'text-gray-600';
+        }
+    };
+
+    const filteredOrders = orders.filter(order => order.meal_type === selectedMealType);
+
+    return (
+        <div className="space-y-6">
+            <Card>
+                <CardContent className="pt-6">
+                    <div className="flex items-center gap-4">
+                        <Calendar className="w-5 h-5 text-[hsl(var(--muted-foreground))]" />
+                        <input
+                            type="date"
+                            value={selectedDate}
+                            onChange={(e) => setSelectedDate(e.target.value)}
+                            className="px-3 py-2 rounded-lg border-2 border-[hsl(var(--border))] focus:border-[hsl(var(--primary))] focus:ring-2 focus:ring-[hsl(var(--primary))] focus:ring-opacity-20 transition-all"
+                        />
+                        <Button size="sm" onClick={loadOrders} disabled={isLoading}>
+                            Refresh
+                        </Button>
+                    </div>
+                </CardContent>
+            </Card>
+
+            <div className="flex gap-2">
+                <Button
+                    variant={selectedMealType === 'lunch' ? 'primary' : 'outline'}
+                    onClick={() => setSelectedMealType('lunch')}
+                    className="flex-1"
+                >
+                    Lunch Orders ({orders.filter(o => o.meal_type === 'lunch').length})
+                </Button>
+                <Button
+                    variant={selectedMealType === 'dinner' ? 'primary' : 'outline'}
+                    onClick={() => setSelectedMealType('dinner')}
+                    className="flex-1"
+                >
+                    Dinner Orders ({orders.filter(o => o.meal_type === 'dinner').length})
+                </Button>
+            </div>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle className="capitalize">
+                        {selectedMealType} Orders - {new Date(selectedDate).toLocaleDateString('en-IN', { dateStyle: 'long' })}
+                    </CardTitle>
+                </CardHeader>
+                <CardContent>
+                    {isLoading ? (
+                        <div className="text-center py-12">
+                            <div className="w-12 h-12 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+                            <p className="text-[hsl(var(--muted-foreground))]">Loading orders...</p>
+                        </div>
+                    ) : filteredOrders.length === 0 ? (
+                        <div className="py-12 text-center text-[hsl(var(--muted-foreground))]">
+                            <Package className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                            <p>No {selectedMealType} orders for this date</p>
+                        </div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full">
+                                <thead>
+                                    <tr className="border-b border-[hsl(var(--border))]">
+                                        <th className="text-left py-3 px-4 text-sm font-semibold text-[hsl(var(--foreground))]">
+                                            Order ID
+                                        </th>
+                                        <th className="text-left py-3 px-4 text-sm font-semibold text-[hsl(var(--foreground))]">
+                                            Customer Name
+                                        </th>
+                                        <th className="text-left py-3 px-4 text-sm font-semibold text-[hsl(var(--foreground))]">
+                                            Type
+                                        </th>
+                                        <th className="text-left py-3 px-4 text-sm font-semibold text-[hsl(var(--foreground))]">
+                                            Status
+                                        </th>
+                                        <th className="text-right py-3 px-4 text-sm font-semibold text-[hsl(var(--foreground))]">
+                                            Amount
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {filteredOrders.map((order) => (
+                                        <tr
+                                            key={order.id}
+                                            className="border-b border-[hsl(var(--border))] hover:bg-[hsl(var(--muted))]/50 transition-colors"
+                                        >
+                                            <td className="py-3 px-4 text-sm text-[hsl(var(--muted-foreground))]">
+                                                {order.id.substring(0, 8)}...
+                                            </td>
+                                            <td className="py-3 px-4">
+                                                <div>
+                                                    <p className="text-sm font-medium text-[hsl(var(--foreground))]">
+                                                        {order.customer_name || 'Unknown'}
+                                                    </p>
+                                                    <p className="text-xs text-[hsl(var(--muted-foreground))]">
+                                                        {new Date(order.order_date).toLocaleTimeString('en-IN', {
+                                                            hour: '2-digit',
+                                                            minute: '2-digit'
+                                                        })}
+                                                    </p>
+                                                </div>
+                                            </td>
+                                            <td className="py-3 px-4">
+                                                <span className="text-sm capitalize text-[hsl(var(--foreground))]">
+                                                    {order.meal_type}
+                                                </span>
+                                            </td>
+                                            <td className="py-3 px-4">
+                                                {updatingOrderId === order.id ? (
+                                                    <div className="w-5 h-5 border-2 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin" />
+                                                ) : order.status === 'cancelled' ? (
+                                                    <div className="flex items-center gap-2">
+                                                        <Badge variant="error" className="text-xs">
+                                                            CANCELLED
+                                                        </Badge>
+                                                        <div className="flex items-center gap-1 text-xs text-red-600 dark:text-red-400" title="Cancelled by customer">
+                                                            <UserX className="w-4 h-4" />
+                                                        </div>
+                                                    </div>
+                                                ) : order.status === 'delivered' ? (
+                                                    <Badge variant={getOrderStatusBadge('delivered')} className="text-xs">
+                                                        DELIVERED
+                                                    </Badge>
+                                                ) : (
+                                                    <Select
+                                                        value={order.status}
+                                                        onValueChange={(value) => handleStatusUpdate(order.id, value as any)}
+                                                    >
+                                                        <SelectTrigger className="w-[140px] h-8">
+                                                            <SelectValue>
+                                                                <Badge variant={getOrderStatusBadge(order.status)} className="text-xs">
+                                                                    {order.status.toUpperCase()}
+                                                                </Badge>
+                                                            </SelectValue>
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            <SelectItem value="pending" className={getStatusColor('pending')}>
+                                                                Pending
+                                                            </SelectItem>
+                                                            <SelectItem value="accepted" className={getStatusColor('accepted')}>
+                                                                Accepted
+                                                            </SelectItem>
+                                                            <SelectItem value="delivered" className={getStatusColor('delivered')}>
+                                                                Delivered
+                                                            </SelectItem>
+                                                            <SelectItem value="cancelled" className={getStatusColor('cancelled')}>
+                                                                Cancel Order
+                                                            </SelectItem>
+                                                        </SelectContent>
+                                                    </Select>
+                                                )}
+                                            </td>
+                                            <td className="py-3 px-4 text-right">
+                                                <span className="text-sm font-semibold text-[hsl(var(--primary))]">
+                                                    ₹{Number(order.total_amount || 0).toFixed(2)}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+        </div>
+    );
+}

@@ -1,0 +1,24 @@
+from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
+from sqlalchemy.orm import sessionmaker, declarative_base
+import os
+
+# For testing/development, use SQLite if DATABASE_URL not set
+# For production, use PostgreSQL
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./tiffin.db")
+
+# SQLite doesn't support asyncpg, so we use aiosqlite for async SQLite
+engine = create_async_engine(
+    DATABASE_URL, 
+    echo=True,
+    connect_args={"check_same_thread": False} if "sqlite" in DATABASE_URL else {}
+)
+
+AsyncSessionLocal = sessionmaker(
+    engine, class_=AsyncSession, expire_on_commit=False
+)
+
+Base = declarative_base()
+
+async def get_db():
+    async with AsyncSessionLocal() as session:
+        yield session
