@@ -12,6 +12,7 @@ if DATABASE_URL.startswith("postgresql://"):
 
 # SQLite doesn't support asyncpg, so we use aiosqlite for async SQLite
 # For PostgreSQL with pgbouncer, disable prepared statements
+# Updated: 2025-11-30 - Fix for pgbouncer compatibility
 connect_args = {}
 if "sqlite" in DATABASE_URL:
     connect_args = {"check_same_thread": False}
