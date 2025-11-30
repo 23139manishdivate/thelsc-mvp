@@ -43,8 +43,18 @@ export default function Home() {
             }}
           />
 
-          {/* Grid Pattern - Made more subtle */}
-          <div className="absolute inset-0 hidden dark:block bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] -z-10" />
+          {/* Grid Pattern - Gradient & Visible */}
+          <div className="absolute inset-0 hidden dark:block -z-10 [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]">
+            <div
+              className="absolute inset-0 bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--secondary))] opacity-25"
+              style={{
+                maskImage: 'linear-gradient(to right, black 1px, transparent 1px), linear-gradient(to bottom, black 1px, transparent 1px)',
+                WebkitMaskImage: 'linear-gradient(to right, black 1px, transparent 1px), linear-gradient(to bottom, black 1px, transparent 1px)',
+                maskSize: '30px 30px',
+                WebkitMaskSize: '30px 30px'
+              }}
+            />
+          </div>
 
           {/* Mouse Spotlight Effect - Enhanced blend */}
           <div
