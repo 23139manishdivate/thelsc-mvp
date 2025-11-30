@@ -11,10 +11,18 @@ if DATABASE_URL.startswith("postgresql://"):
     DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1)
 
 # SQLite doesn't support asyncpg, so we use aiosqlite for async SQLite
+# For PostgreSQL with pgbouncer, disable prepared statements
+connect_args = {}
+if "sqlite" in DATABASE_URL:
+    connect_args = {"check_same_thread": False}
+elif "postgresql" in DATABASE_URL:
+    # Disable prepared statements for pgbouncer compatibility
+    connect_args = {"statement_cache_size": 0}
+
 engine = create_async_engine(
     DATABASE_URL, 
     echo=True,
-    connect_args={"check_same_thread": False} if "sqlite" in DATABASE_URL else {}
+    connect_args=connect_args
 )
 
 AsyncSessionLocal = sessionmaker(
