@@ -1,10 +1,10 @@
 import React, { HTMLAttributes } from 'react';
 
 interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
-    variant?: 'default' | 'success' | 'warning' | 'error' | 'secondary';
+    variant?: 'default' | 'success' | 'warning' | 'error' | 'secondary' | 'outline';
 }
 
-const Badge: React.FC<BadgeProps> = ({ className = '', variant = 'default', children, ...props }) => {
+export const Badge: React.FC<BadgeProps> = ({ className = '', variant = 'default', children, ...props }) => {
     const baseStyles = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium transition-colors';
 
     const variantStyles = {
@@ -13,6 +13,7 @@ const Badge: React.FC<BadgeProps> = ({ className = '', variant = 'default', chil
         warning: 'bg-[hsl(var(--warning))]/10 text-[hsl(var(--warning))] border border-[hsl(var(--warning))]/20',
         error: 'bg-[hsl(var(--error))]/10 text-[hsl(var(--error))] border border-[hsl(var(--error))]/20',
         secondary: 'bg-[hsl(var(--secondary))]/10 text-[hsl(var(--secondary))] border border-[hsl(var(--secondary))]/20',
+        outline: 'text-[hsl(var(--foreground))] border border-[hsl(var(--border))]',
     };
 
     return (

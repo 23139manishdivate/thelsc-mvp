@@ -6,7 +6,7 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
     helperText?: string;
 }
 
-const Input = forwardRef<HTMLInputElement, InputProps>(
+export const Input = forwardRef<HTMLInputElement, InputProps>(
     ({ className = '', label, error, helperText, id, ...props }, ref) => {
         const inputId = id || label?.toLowerCase().replace(/\s+/g, '-');
 

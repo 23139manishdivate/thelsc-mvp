@@ -31,6 +31,14 @@ export function CardHeader({ className = '', children, ...props }: HTMLAttribute
     );
 }
 
+export function CardAction({ className = '', children, ...props }: HTMLAttributes<HTMLDivElement>) {
+    return (
+        <div className={`ml-auto flex items-center gap-2 ${className}`} {...props}>
+            {children}
+        </div>
+    );
+}
+
 export function CardTitle({ className = '', children, ...props }: HTMLAttributes<HTMLHeadingElement>) {
     return (
         <h3 className={`text-xl font-semibold text-[hsl(var(--foreground))] font-[var(--font-display)] ${className}`} {...props}>

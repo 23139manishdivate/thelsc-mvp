@@ -3,9 +3,9 @@
 import React, { useState, useEffect } from 'react';
 import api from '@/lib/api';
 import type { Order } from '@/lib/types';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
-import Badge, { getOrderStatusBadge } from '@/components/ui/Badge';
-import Button from '@/components/ui/Button';
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import Badge, { getOrderStatusBadge } from '@/components/ui/badge';
+import Button from '@/components/ui/button';
 import Layout from '@/components/Layout';
 import { ClipboardList, Package, Calendar, X } from 'lucide-react';
 

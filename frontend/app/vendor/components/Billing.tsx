@@ -2,10 +2,10 @@ import { getISTDateString, getISTDateWithOffset } from '@/lib/dateUtils';
 import React, { useState, useEffect } from 'react';
 import api from '@/lib/api';
 import type { Order } from '@/lib/types';
-import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/Card';
+import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import Badge, { getOrderStatusBadge } from '@/components/ui/Badge';
+import Badge, { getOrderStatusBadge } from '@/components/ui/badge';
 import { DollarSign, ShoppingBag, TrendingUp, Calendar } from 'lucide-react';
 
 export default function Billing() {

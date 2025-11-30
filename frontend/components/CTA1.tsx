@@ -1,8 +1,8 @@
 "use client";
 
 import { MoveRight, PhoneCall } from "lucide-react";
-import Badge from "@/components/ui/Badge";
-import Button from "@/components/ui/Button";
+import Badge from "@/components/ui/badge";
+import Button from "@/components/ui/button";
 import Link from "next/link";
 import { motion } from "framer-motion";
 

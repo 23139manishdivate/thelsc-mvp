@@ -3,7 +3,7 @@
 import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import Tabs from '@/components/ui/tabs';
+import Tabs from '@/components/ui/custom-tabs';
 import { ChefHat, ClipboardList, DollarSign } from 'lucide-react';
 import KitchenProfile from './components/KitchenProfile';
 import OrderList from './components/OrderList';

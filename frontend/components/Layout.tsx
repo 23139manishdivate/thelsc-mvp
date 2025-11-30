@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { LogOut, User, ChefHat, UtensilsCrossed, Receipt, ClipboardList } from 'lucide-react';
-import Button from './ui/Button';
+import Button from './ui/button';
 import LanguageSwitcher from './LanguageSwitcher';
 import { NotificationBell } from './NotificationBell';
 import { MobileNav, MobileNavTrigger } from './MobileNav';

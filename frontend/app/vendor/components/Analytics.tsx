@@ -7,7 +7,7 @@ import { RevenueChart, OrderStatusChart, MealTypeChart } from './analytics/Chart
 import CustomerInsights from './analytics/CustomerInsights';
 import MenuMatrix from './analytics/MenuMatrix';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DollarSign, ShoppingBag, TrendingUp, XCircle, Calendar, Activity } from 'lucide-react';
 
 export default function Analytics() {
