@@ -17,11 +17,15 @@ export default function VendorDashboard() {
     const router = useRouter();
 
     useEffect(() => {
-        if (!isLoading && (!isAuthenticated || role !== 'vendor')) {
-            router.push('/login?role=vendor');
+        // Only check authentication after loading is complete
+        if (!isLoading) {
+            if (!isAuthenticated || role !== 'vendor') {
+                router.push('/vendor/login');
+            }
         }
     }, [isAuthenticated, role, isLoading, router]);
 
+    // Show loading state while authentication is being verified
     if (isLoading) {
         return (
             <Layout>
@@ -35,8 +39,18 @@ export default function VendorDashboard() {
         );
     }
 
+    // Don't render dashboard if not authenticated - the useEffect will handle redirect
     if (!isAuthenticated || role !== 'vendor') {
-        return null;
+        return (
+            <Layout>
+                <div className="flex items-center justify-center min-h-[60vh]">
+                    <div className="text-center">
+                        <div className="w-16 h-16 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+                        <p className="text-[hsl(var(--muted-foreground))]">Redirecting...</p>
+                    </div>
+                </div>
+            </Layout>
+        );
     }
 
     const tabs = [
@@ -44,6 +58,7 @@ export default function VendorDashboard() {
         { id: 'orders', label: t('vendor.dashboard.tabs.orders'), icon: <ClipboardList className="w-4 h-4" /> },
         { id: 'billing', label: t('vendor.dashboard.tabs.billing'), icon: <DollarSign className="w-4 h-4" /> },
     ];
+
 
     return (
         <Layout>

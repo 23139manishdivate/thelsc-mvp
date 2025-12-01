@@ -13,8 +13,11 @@ export default function CustomerDashboard() {
     const router = useRouter();
 
     useEffect(() => {
-        if (!isLoading && (!isAuthenticated || role !== 'customer')) {
-            router.push('/login');
+        // Only check authentication after loading is complete
+        if (!isLoading) {
+            if (!isAuthenticated || role !== 'customer') {
+                router.push('/login');
+            }
         }
     }, [isAuthenticated, role, isLoading, router]);
 
@@ -31,8 +34,18 @@ export default function CustomerDashboard() {
         );
     }
 
+    // Don't render dashboard if not authenticated - the useEffect will handle redirect
     if (!isAuthenticated || role !== 'customer') {
-        return null;
+        return (
+            <Layout>
+                <div className="flex items-center justify-center min-h-[60vh]">
+                    <div className="text-center">
+                        <div className="w-16 h-16 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+                        <p className="text-[hsl(var(--muted-foreground))]">Redirecting...</p>
+                    </div>
+                </div>
+            </Layout>
+        );
     }
 
     return (
