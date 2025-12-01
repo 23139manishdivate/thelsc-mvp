@@ -4,8 +4,8 @@ from datetime import datetime, timezone, timedelta
 IST = timezone(timedelta(hours=5, minutes=30))
 
 def get_ist_now():
-    """Get current datetime in IST timezone."""
-    return datetime.now(IST)
+    """Get current datetime in IST timezone (naive)."""
+    return datetime.now(IST).replace(tzinfo=None)
 
 def utc_to_ist(utc_dt):
     """Convert UTC datetime to IST."""
