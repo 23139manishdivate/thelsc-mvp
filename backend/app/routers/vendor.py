@@ -19,13 +19,12 @@ import jwt
 
 router = APIRouter(prefix="/vendor", tags=["Vendor"])
 
-SECRET_KEY = "your-secret-key-change-in-production"
-ALGORITHM = "HS256"
+from ..config import SECRET_KEY, ALGORITHM
 
-async def get_current_vendor(authorization: str = Header(...), db: AsyncSession = Depends(get_db)):
+async def get_current_vendor(Authorization: str = Header(...), db: AsyncSession = Depends(get_db)):
     """Extract user from JWT token and verify they are a vendor."""
     try:
-        token = authorization.replace("Bearer ", "")
+        token = Authorization.replace("Bearer ", "")
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         user_id = payload.get("user_id")
         role = payload.get("role")
@@ -70,6 +69,7 @@ async def get_current_vendor(authorization: str = Header(...), db: AsyncSession 
         raise
     except Exception as e:
         raise HTTPException(status_code=401, detail=f"Invalid token: {str(e)}")
+
 
 @router.post("/profile", response_model=VendorProfileResponse)
 async def update_profile(

@@ -11,12 +11,21 @@ app = FastAPI(
 )
 
 # CORS middleware for frontend integration
+# Get allowed origins from environment variable or use defaults
+allowed_origins_str = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
+allowed_origins = [origin.strip() for origin in allowed_origins_str.split(",")]
+
+# Add support for Vercel preview deployments
+# You can add your specific Vercel domain if needed
+cors_origins = allowed_origins
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(","),
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["*"]
 )
 
 # Include routers
@@ -32,6 +41,12 @@ async def root():
         "version": "1.0.0",
         "docs": "/docs"
     }
+
+@app.get("/health")
+async def health_check():
+    """Health check endpoint for monitoring and deployment platforms"""
+    return {"status": "healthy"}
+
 
 @app.on_event("startup")
 async def startup():
