@@ -10,6 +10,32 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./tiffin.db")
 if DATABASE_URL.startswith("postgresql://"):
     DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1)
 
+# Remove pgbouncer=true from query params if present, as it causes issues with asyncpg
+# asyncpg does not accept 'pgbouncer' as a keyword argument
+if "postgresql" in DATABASE_URL and "?" in DATABASE_URL:
+    import urllib.parse
+    
+    # Parse the URL
+    url_parts = urllib.parse.urlparse(DATABASE_URL)
+    qs = urllib.parse.parse_qs(url_parts.query)
+    
+    # Remove pgbouncer param if present
+    if 'pgbouncer' in qs:
+        del qs['pgbouncer']
+        
+        # Rebuild query string
+        new_query = urllib.parse.urlencode(qs, doseq=True)
+        
+        # Rebuild URL
+        DATABASE_URL = urllib.parse.urlunparse((
+            url_parts.scheme,
+            url_parts.netloc,
+            url_parts.path,
+            url_parts.params,
+            new_query,
+            url_parts.fragment
+        ))
+
 # Configure connection arguments based on database type
 connect_args = {}
 if "sqlite" in DATABASE_URL:
