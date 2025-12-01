@@ -178,24 +178,18 @@ async def get_orders(
     
     if order_date:
         target_date = datetime.strptime(order_date, "%Y-%m-%d").date()
-        target_date_str = target_date.strftime("%Y-%m-%d")
-        query = query.where(func.date(Order.order_date) == target_date_str)
+        query = query.where(func.date(Order.order_date) == target_date)
     elif start_date and end_date:
         s_date = datetime.strptime(start_date, "%Y-%m-%d").date()
         e_date = datetime.strptime(end_date, "%Y-%m-%d").date()
-        # SQLite stores dates as strings usually in this app context, but let's be safe
-        # Assuming Order.order_date is DateTime or Date. 
-        # If it's stored as ISO string, we might need string comparison.
-        # Based on previous code: func.date(Order.order_date) == target_date_str
-        # We should use func.date for range too.
-        query = query.where(func.date(Order.order_date) >= s_date.strftime("%Y-%m-%d"))
-        query = query.where(func.date(Order.order_date) <= e_date.strftime("%Y-%m-%d"))
+        # Use date objects directly for comparison
+        query = query.where(func.date(Order.order_date) >= s_date)
+        query = query.where(func.date(Order.order_date) <= e_date)
     else:
         # Default to today if no params provided (use IST timezone)
         from ..utils.timezone import get_ist_now
         target_date = get_ist_now().date()
-        target_date_str = target_date.strftime("%Y-%m-%d")
-        query = query.where(func.date(Order.order_date) == target_date_str)
+        query = query.where(func.date(Order.order_date) == target_date)
     
     # Eager load items, menu items, customer, and customer profile
     query = query.options(
