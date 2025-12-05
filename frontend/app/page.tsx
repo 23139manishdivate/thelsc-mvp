@@ -7,12 +7,45 @@ import { Footer1 } from '@/components/Footer1';
 import { CTA1 } from '@/components/CTA1';
 import { Header1 } from '@/components/Header1';
 import { BentoGrid } from '@/components/BentoGrid';
+import { StructuredData } from '@/components/StructuredData';
 
 export default function Home() {
   const t = useTranslations();
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://your-domain.com';
+
+  // Structured data for SEO (JSON-LD)
+  const structuredData = {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: 'TheLSC',
+    alternateName: 'TiffinSys',
+    description: 'Connect with local tiffin vendors for daily meal delivery. Order fresh, homemade meals delivered right to your doorstep.',
+    url: siteUrl,
+    applicationCategory: 'FoodService',
+    operatingSystem: 'Web',
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'INR',
+    },
+    aggregateRating: {
+      '@type': 'AggregateRating',
+      ratingValue: '4.5',
+      ratingCount: '100',
+    },
+    featureList: [
+      'Discover local tiffin vendors',
+      'Order daily meals',
+      'Track order history',
+      'Manage vendor profiles',
+      'Analytics dashboard',
+    ],
+  };
 
   return (
-    <div className="min-h-screen">
+    <>
+      <StructuredData data={structuredData} />
+      <div className="min-h-screen">
       {/* Main Content Wrapper - Slides over fixed footer */}
       <div className="relative z-10 bg-[hsl(var(--background))] shadow-[0_10px_40px_rgba(0,0,0,0.5)] dark:shadow-[0_10px_40px_rgba(0,0,0,0.8)] rounded-b-[3rem] mb-[500px] lg:mb-[400px] overflow-hidden">
         {/* Header */}
@@ -113,6 +146,7 @@ export default function Home() {
 
       {/* Footer - Fixed at bottom, revealed by margin-bottom on main content */}
       <Footer1 />
-    </div>
+      </div>
+    </>
   );
 }

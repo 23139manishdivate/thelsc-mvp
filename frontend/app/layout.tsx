@@ -23,10 +23,66 @@ const manrope = Manrope({
   display: "swap",
 });
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://your-domain.com';
+
 export const metadata: Metadata = {
-  title: "TheLSC",
-  description: "Connect with local tiffin vendors for daily meal delivery",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: "TheLSC - Connect with Local Tiffin Vendors",
+    template: "%s | TheLSC",
+  },
+  description: "Connect with local tiffin vendors for daily meal delivery. Order fresh, homemade meals delivered right to your doorstep. Join TheLSC today!",
+  keywords: [
+    "tiffin service",
+    "meal delivery",
+    "home cooked meals",
+    "local food vendors",
+    "daily meal ordering",
+    "tiffin system",
+    "food delivery",
+    "homemade meals",
+    "meal subscription",
+  ],
+  authors: [{ name: "TheLSC" }],
+  creator: "TheLSC",
+  publisher: "TheLSC",
   manifest: "/manifest.json",
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-video-preview': -1,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+    },
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: siteUrl,
+    siteName: "TheLSC",
+    title: "TheLSC - Connect with Local Tiffin Vendors",
+    description: "Connect with local tiffin vendors for daily meal delivery. Order fresh, homemade meals delivered right to your doorstep.",
+    images: [
+      {
+        url: `${siteUrl}/og-image.png`,
+        width: 1200,
+        height: 630,
+        alt: "TheLSC - Tiffin Service Platform",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "TheLSC - Connect with Local Tiffin Vendors",
+    description: "Connect with local tiffin vendors for daily meal delivery. Order fresh, homemade meals delivered right to your doorstep.",
+    images: [`${siteUrl}/og-image.png`],
+  },
+  alternates: {
+    canonical: siteUrl,
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
@@ -34,6 +90,12 @@ export const metadata: Metadata = {
   },
   formatDetection: {
     telephone: false,
+  },
+  verification: {
+    // Add your verification codes here when you set up Google Search Console, Bing, etc.
+    // google: 'your-google-verification-code',
+    // yandex: 'your-yandex-verification-code',
+    // yahoo: 'your-yahoo-verification-code',
   },
 };
 
