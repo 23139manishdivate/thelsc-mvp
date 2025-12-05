@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import type { Vendor, MenuItem, VendorLockStatus } from '@/lib/types';
@@ -23,11 +23,20 @@ export default function VendorDiscovery() {
     const [isLoadingMenu, setIsLoadingMenu] = useState(false);
     const [showMenuModal, setShowMenuModal] = useState(false);
     const { items, addItem, updateQuantity, removeItem, totalItems } = useCart();
+    const progressBarRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         loadDefaultVendor();
         loadLockStatus();
     }, []);
+
+    // Update progress bar width when lockStatus changes
+    useEffect(() => {
+        if (progressBarRef.current && lockStatus) {
+            const width = Math.min((lockStatus.monthly_order_count / 21) * 100, 100);
+            progressBarRef.current.style.width = `${width}%`;
+        }
+    }, [lockStatus]);
 
     const [error, setError] = useState<string | null>(null);
 
@@ -181,13 +190,13 @@ export default function VendorDiscovery() {
                                     {/* Progress Bar */}
                                     <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2.5 mb-2">
                                         <div
+                                            ref={progressBarRef}
                                             className={`h-2.5 rounded-full transition-all ${lockStatus.monthly_order_count >= 21
                                                 ? 'bg-green-600'
                                                 : lockStatus.monthly_order_count >= 10
                                                     ? 'bg-yellow-600'
                                                     : 'bg-red-600'
                                                 }`}
-                                            style={{ width: `${Math.min((lockStatus.monthly_order_count / 21) * 100, 100)}%` }}
                                         />
                                     </div>
 
