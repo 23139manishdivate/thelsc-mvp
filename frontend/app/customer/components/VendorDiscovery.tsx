@@ -51,14 +51,25 @@ export default function VendorDiscovery() {
     };
 
     const handleSearch = async () => {
+        // Validate that pincode is entered
+        if (!area || area.trim() === '') {
+            setError('Please enter a pincode to search for vendors.');
+            setVendors([]);
+            return;
+        }
+
         setIsLoading(true);
         setError(null);
         try {
-            const data = await api.customer.getVendors(area || undefined);
+            const data = await api.customer.getVendors(area.trim());
             setVendors(Array.isArray(data) ? data : []);
+            if (Array.isArray(data) && data.length === 0) {
+                setError('No vendors found for this pincode.');
+            }
         } catch (error: any) {
             console.error('Error loading vendors:', error.message || 'Unknown error');
             setError('Failed to load vendors. Please try again.');
+            setVendors([]);
         } finally {
             setIsLoading(false);
         }
@@ -200,13 +211,32 @@ export default function VendorDiscovery() {
                         <Input
                             placeholder="Enter pincode (e.g., 110001)"
                             value={area}
-                            onChange={(e) => setArea(e.target.value)}
+                            onChange={(e) => {
+                                setArea(e.target.value);
+                                // Clear vendors and error when pincode changes
+                                if (vendors.length > 0) {
+                                    setVendors([]);
+                                }
+                                if (error) {
+                                    setError(null);
+                                }
+                            }}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    handleSearch();
+                                }
+                            }}
                             className="flex-1"
                         />
                         <Button onClick={handleSearch} isLoading={isLoading} className="w-full sm:w-auto">
                             Search
                         </Button>
                     </div>
+                    {error && (
+                        <div className="mt-2 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md">
+                            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+                        </div>
+                    )}
                 </CardContent>
             </Card>
 
