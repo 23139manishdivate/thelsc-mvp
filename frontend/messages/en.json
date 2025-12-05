@@ -73,6 +73,7 @@
             "registerLink": "Register here",
             "vendorQuestion": "Are you a vendor?",
             "vendorLink": "Vendor Login",
+            "forgotPassword": "Forgot Password?",
             "errors": {
                 "requiredFields": "Please enter both email and password",
                 "invalidEmail": "Please enter a valid email address",
@@ -113,6 +114,50 @@
             "cardDescription": "Create your vendor account",
             "businessNameLabel": "Business Name",
             "businessNamePlaceholder": "Enter your business name"
+        },
+        "forgotPassword": {
+            "title": "Forgot Password",
+            "subtitle": "No worries, we'll help you reset it",
+            "cardTitle": "Reset Password",
+            "cardDescription": "Enter your email address and we'll send you a reset link",
+            "emailLabel": "Email Address",
+            "emailPlaceholder": "Enter your email address",
+            "buttonText": "Send Reset Link",
+            "backToLogin": "Back to Login",
+            "success": {
+                "title": "Check Your Email",
+                "message": "If an account with that email exists, we've sent you a password reset link. Please check your email and follow the instructions."
+            },
+            "errors": {
+                "emailRequired": "Please enter your email address",
+                "invalidEmail": "Please enter a valid email address",
+                "requestFailed": "Failed to send reset link. Please try again."
+            }
+        },
+        "resetPassword": {
+            "title": "Reset Password",
+            "subtitle": "Create a new password for your account",
+            "cardTitle": "New Password",
+            "cardDescription": "Enter your new password below",
+            "passwordLabel": "New Password",
+            "passwordPlaceholder": "Enter your new password",
+            "confirmPasswordLabel": "Confirm Password",
+            "confirmPasswordPlaceholder": "Confirm your new password",
+            "buttonText": "Reset Password",
+            "backToLogin": "Back to Login",
+            "goToLogin": "Go to Login",
+            "success": {
+                "title": "Password Reset Successful",
+                "message": "Your password has been reset successfully. You will be redirected to the login page shortly."
+            },
+            "errors": {
+                "noToken": "No reset token provided",
+                "invalidLink": "This reset link is invalid or has expired. Please request a new one.",
+                "passwordRequired": "Please enter both password fields",
+                "passwordTooShort": "Password must be at least 6 characters",
+                "passwordsDoNotMatch": "Passwords do not match",
+                "resetFailed": "Failed to reset password. Please try again."
+            }
         }
     },
     "customer": {

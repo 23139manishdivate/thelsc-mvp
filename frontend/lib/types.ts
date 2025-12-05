@@ -82,6 +82,24 @@ export interface LoginResponse {
     role: 'vendor' | 'customer';
 }
 
+export interface ForgotPasswordRequest {
+    email: string;
+}
+
+export interface ForgotPasswordResponse {
+    message: string;
+    reset_link?: string;  // Only in development mode
+}
+
+export interface ResetPasswordRequest {
+    token: string;
+    new_password: string;
+}
+
+export interface ResetPasswordResponse {
+    message: string;
+}
+
 export interface RegisterVendorRequest {
     phone: string;
 }

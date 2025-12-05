@@ -117,5 +117,17 @@ class Notification(Base):
 
     user = relationship("User", back_populates="notifications")
 
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+
+    id = Column(UUIDType, primary_key=True, default=uuid_default)
+    user_id = Column(UUIDType, ForeignKey("users.id"), nullable=False, index=True)
+    token = Column(String, unique=True, nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    used = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=get_ist_now)
+
+    user = relationship("User")
+
 # Add back_populates to User model
 User.notifications = relationship("Notification", back_populates="user", order_by="desc(Notification.created_at)")

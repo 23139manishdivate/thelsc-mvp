@@ -33,6 +33,20 @@ class LoginResponse(BaseModel):
     user: UserResponse
     role: str
 
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+class ForgotPasswordResponse(BaseModel):
+    message: str
+    reset_link: Optional[str] = None  # Only in development mode
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
+
+class ResetPasswordResponse(BaseModel):
+    message: str
+
 # Vendor Schemas
 class VendorProfileCreate(BaseModel):
     business_name: str
