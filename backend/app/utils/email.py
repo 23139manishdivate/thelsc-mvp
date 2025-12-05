@@ -4,12 +4,18 @@ Uses Resend for production, console logging for development.
 """
 import os
 import logging
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 
 logger = logging.getLogger(__name__)
+
+# Thread pool for async email sending (non-blocking)
+_executor = ThreadPoolExecutor(max_workers=2)
 
 def send_password_reset_email(email: str, reset_token: str, frontend_url: str = None):
     """
     Send password reset email to user.
+    Uses fire-and-forget pattern to avoid blocking the request.
     
     Args:
         email: User's email address
@@ -32,71 +38,114 @@ def send_password_reset_email(email: str, reset_token: str, frontend_url: str = 
     
     # Use Resend in production if API key is available
     if is_production and resend_api_key:
-        try:
-            import resend
-            
-            # Initialize Resend client
-            resend.api_key = resend_api_key
-            
-            # Send email
-            params = {
-                "from": resend_from_email,
-                "to": [email],
-                "subject": "Reset Your Password - TheLSC",
-                "html": f"""
-                <!DOCTYPE html>
-                <html>
-                <head>
-                    <meta charset="utf-8">
-                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                </head>
-                <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f5f5f5;">
-                    <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
-                        <h1 style="color: white; margin: 0; font-size: 28px;">TheLSC</h1>
-                        <p style="color: rgba(255, 255, 255, 0.9); margin: 5px 0 0 0; font-size: 14px;">Your Daily Meal Solution</p>
-                    </div>
-                    <div style="background: #ffffff; padding: 30px; border-radius: 0 0 10px 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-                        <h2 style="color: #333; margin-top: 0; font-size: 24px;">Reset Your Password</h2>
-                        <p style="color: #666; font-size: 16px;">Hello,</p>
-                        <p style="color: #666; font-size: 16px;">We received a request to reset your password. Click the button below to create a new password:</p>
-                        <div style="text-align: center; margin: 30px 0;">
-                            <a href="{reset_link}" style="background: #667eea; color: white; padding: 14px 32px; text-decoration: none; border-radius: 6px; display: inline-block; font-weight: bold; font-size: 16px; box-shadow: 0 2px 4px rgba(102, 126, 234, 0.3);">Reset Password</a>
-                        </div>
-                        <p style="font-size: 14px; color: #999; margin-top: 30px;">Or copy and paste this link into your browser:</p>
-                        <p style="font-size: 12px; color: #999; word-break: break-all; background: #f9f9f9; padding: 10px; border-radius: 4px; margin: 10px 0;">{reset_link}</p>
-                        <div style="background: #fff3cd; border-left: 4px solid #ffc107; padding: 12px; margin: 20px 0; border-radius: 4px;">
-                            <p style="font-size: 14px; color: #856404; margin: 0;">
-                                <strong>⏰ Important:</strong> This link will expire in 1 hour.
-                            </p>
-                        </div>
-                        <p style="font-size: 14px; color: #666; margin-top: 20px;">If you didn't request this password reset, please ignore this email. Your password will remain unchanged.</p>
-                        <hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
-                        <p style="font-size: 12px; color: #999; text-align: center; margin: 0;">© {os.getenv("CURRENT_YEAR", "2024")} TheLSC - Your Daily Meal Solution</p>
-                        <p style="font-size: 11px; color: #bbb; text-align: center; margin: 5px 0 0 0;">This is an automated email. Please do not reply.</p>
-                    </div>
-                </body>
-                </html>
-                """,
-            }
-            
-            email_response = resend.Emails.send(params)
-            logger.info(f"Password reset email sent to {email} via Resend. Email ID: {email_response.get('id')}")
-            return True
-            
-        except ImportError:
-            logger.error("Resend package not installed. Run: pip install resend")
-            # Fall back to console logging
-            _log_to_console(email, reset_link)
-            return True
-        except Exception as e:
-            logger.error(f"Failed to send password reset email via Resend: {e}")
-            # Fall back to console logging in case of error
-            _log_to_console(email, reset_link)
-            return True
+        # Send email asynchronously (fire-and-forget) to avoid blocking
+        _executor.submit(_send_resend_email, email, reset_token, reset_link, resend_api_key, resend_from_email)
+        logger.info(f"Password reset email queued for {email}")
+        return True
     else:
         # Development mode: log to console
         _log_to_console(email, reset_link)
         return True
+
+
+def _send_resend_email(email: str, reset_token: str, reset_link: str, api_key: str, from_email: str):
+    """Internal function to send email via Resend (runs in thread pool)."""
+    try:
+        import resend
+        
+        # Initialize Resend client
+        resend.api_key = api_key
+        
+        # Brand colors from website
+        # Primary: hsl(160 84% 39%) = #10b981 (Emerald)
+        # Secondary: hsl(38 92% 50%) = #f59e0b (Amber)
+        # Gradient: linear-gradient(135deg, #10b981 0%, #f59e0b 100%)
+        
+        # Send email
+        params = {
+            "from": from_email,
+            "to": [email],
+            "subject": "Reset Your Password - TheLSC",
+            "html": f"""
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <meta charset="utf-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+            </head>
+            <body style="margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f5f5f5; line-height: 1.6;">
+                <table role="presentation" style="width: 100%; border-collapse: collapse; background-color: #f5f5f5; padding: 20px;">
+                    <tr>
+                        <td align="center" style="padding: 20px 0;">
+                            <table role="presentation" style="max-width: 600px; width: 100%; border-collapse: collapse; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
+                                <!-- Header with Gradient -->
+                                <tr>
+                                    <td style="background: linear-gradient(135deg, #10b981 0%, #f59e0b 100%); padding: 40px 30px; text-align: center;">
+                                        <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 700; color: #ffffff; letter-spacing: -0.5px;">TheLSC</h1>
+                                        <p style="margin: 8px 0 0 0; font-size: 14px; color: rgba(255, 255, 255, 0.95); font-weight: 500;">Your Daily Meal Solution</p>
+                                    </td>
+                                </tr>
+                                
+                                <!-- Main Content -->
+                                <tr>
+                                    <td style="padding: 40px 30px;">
+                                        <h2 style="margin: 0 0 20px 0; font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 600; color: #1f2937; letter-spacing: -0.3px;">Reset Your Password</h2>
+                                        
+                                        <p style="margin: 0 0 16px 0; font-size: 16px; color: #4b5563; line-height: 1.6;">Hello,</p>
+                                        
+                                        <p style="margin: 0 0 32px 0; font-size: 16px; color: #4b5563; line-height: 1.6;">We received a request to reset your password. Click the button below to create a new password:</p>
+                                        
+                                        <!-- Reset Button -->
+                                        <table role="presentation" style="width: 100%; border-collapse: collapse; margin: 32px 0;">
+                                            <tr>
+                                                <td align="center" style="padding: 0;">
+                                                    <a href="{reset_link}" style="display: inline-block; background: linear-gradient(135deg, #10b981 0%, #f59e0b 100%); color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: 600; font-size: 16px; box-shadow: 0 4px 6px rgba(16, 185, 129, 0.25); transition: all 0.2s;">Reset Password</a>
+                                                </td>
+                                            </tr>
+                                        </table>
+                                        
+                                        <!-- Alternative Link -->
+                                        <p style="margin: 32px 0 8px 0; font-size: 14px; color: #6b7280;">Or copy and paste this link into your browser:</p>
+                                        <div style="background-color: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; margin: 8px 0 24px 0;">
+                                            <p style="margin: 0; font-size: 12px; color: #6b7280; word-break: break-all; font-family: monospace;">{reset_link}</p>
+                                        </div>
+                                        
+                                        <!-- Warning Box -->
+                                        <div style="background-color: #fef3c7; border-left: 4px solid #f59e0b; border-radius: 6px; padding: 16px; margin: 24px 0;">
+                                            <p style="margin: 0; font-size: 14px; color: #92400e; font-weight: 500;">Important: This link will expire in 1 hour.</p>
+                                        </div>
+                                        
+                                        <p style="margin: 24px 0 0 0; font-size: 14px; color: #6b7280; line-height: 1.6;">If you didn't request this password reset, please ignore this email. Your password will remain unchanged.</p>
+                                    </td>
+                                </tr>
+                                
+                                <!-- Footer -->
+                                <tr>
+                                    <td style="padding: 30px; background-color: #f9fafb; border-top: 1px solid #e5e7eb;">
+                                        <p style="margin: 0 0 8px 0; font-size: 12px; color: #9ca3af; text-align: center;">© 2025 TheLSC - Your Daily Meal Solution</p>
+                                        <p style="margin: 0; font-size: 11px; color: #d1d5db; text-align: center;">This is an automated email. Please do not reply.</p>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                </table>
+            </body>
+            </html>
+            """,
+        }
+        
+        email_response = resend.Emails.send(params)
+        logger.info(f"Password reset email sent to {email} via Resend. Email ID: {email_response.get('id')}")
+        return True
+        
+    except ImportError:
+        logger.error("Resend package not installed. Run: pip install resend")
+        return False
+    except Exception as e:
+        logger.error(f"Failed to send password reset email via Resend: {e}")
+        return False
 
 
 def _log_to_console(email: str, reset_link: str):
