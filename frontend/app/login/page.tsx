@@ -24,12 +24,13 @@ export default function LoginPage() {
     const [error, setError] = useState('');
 
     // Redirect to vendor login if role=vendor query param is present
+    // Use searchParams.toString() to avoid infinite re-renders (searchParams object reference changes on every render)
     useEffect(() => {
         const roleParam = searchParams.get('role');
         if (roleParam === 'vendor') {
             router.replace('/vendor/login');
         }
-    }, [searchParams, router]);
+    }, [searchParams.toString(), router]); // Fixed: use toString() instead of searchParams object
 
     // Redirect if already authenticated
     useEffect(() => {

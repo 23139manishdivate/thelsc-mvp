@@ -29,12 +29,13 @@ export default function RegisterPage() {
     const [errors, setErrors] = useState<Record<string, string>>({});
 
     // Get role from URL query parameter
+    // Use searchParams.toString() to avoid infinite re-renders (searchParams object reference changes on every render)
     useEffect(() => {
         const roleParam = searchParams.get('role');
         if (roleParam === 'vendor') {
             setSelectedRole('vendor');
         }
-    }, [searchParams]);
+    }, [searchParams.toString()]); // Fixed: use toString() instead of searchParams object
 
     // Redirect if already authenticated
     useEffect(() => {
