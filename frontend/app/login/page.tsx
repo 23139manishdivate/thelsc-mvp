@@ -7,7 +7,7 @@ import api from '@/lib/api';
 import Input from '@/components/ui/input';
 import Button from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { UtensilsCrossed, LogIn } from 'lucide-react';
+import { UtensilsCrossed, LogIn, Eye, EyeOff } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
@@ -19,6 +19,7 @@ export default function LoginPage() {
 
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
 
@@ -110,15 +111,30 @@ export default function LoginPage() {
                             />
 
                             {/* Password Input */}
-                            <Input
-                                type="password"
-                                label={t('auth.login.passwordLabel')}
-                                placeholder={t('auth.login.passwordPlaceholder')}
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                error={error && password ? error : ''}
-                                required
-                            />
+                            <div className="relative">
+                                <Input
+                                    type={showPassword ? "text" : "password"}
+                                    label={t('auth.login.passwordLabel')}
+                                    placeholder={t('auth.login.passwordPlaceholder')}
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    error={error && password ? error : ''}
+                                    required
+                                    className="pr-10"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPassword(!showPassword)}
+                                    className="absolute right-3 top-[2.5rem] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors"
+                                    aria-label={showPassword ? "Hide password" : "Show password"}
+                                >
+                                    {showPassword ? (
+                                        <EyeOff className="w-5 h-5" />
+                                    ) : (
+                                        <Eye className="w-5 h-5" />
+                                    )}
+                                </button>
+                            </div>
 
                             {/* General Error */}
                             {error && email && password && (
