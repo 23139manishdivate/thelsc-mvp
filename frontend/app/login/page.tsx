@@ -23,6 +23,14 @@ export default function LoginPage() {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
 
+    // Redirect to vendor login if role=vendor query param is present
+    useEffect(() => {
+        const roleParam = searchParams.get('role');
+        if (roleParam === 'vendor') {
+            router.replace('/vendor/login');
+        }
+    }, [searchParams, router]);
+
     // Redirect if already authenticated
     useEffect(() => {
         if (isAuthenticated && role) {
