@@ -16,7 +16,7 @@ export const Footer1 = () => {
                 },
                 {
                     title: "Vendor Login",
-                    href: "/login?role=vendor",
+                    href: "/vendor/login",
                 },
                 {
                     title: "Register",
