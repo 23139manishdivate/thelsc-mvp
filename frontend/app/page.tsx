@@ -92,7 +92,7 @@ export default function Home() {
                 </Link>
 
                 <Link
-                  href="/login?role=vendor"
+                  href="/vendor/login"
                   className="w-full sm:w-auto px-8 py-4 bg-white dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg font-medium text-lg border-2 border-[hsl(var(--border))] dark:border-gray-600 hover:border-[hsl(var(--primary))] transition-all duration-200 flex items-center justify-center gap-2"
                 >
                   <ChefHat className="w-5 h-5" />

@@ -46,7 +46,7 @@ export const CTA1 = () => (
                             </Button>
                         </motion.div>
                     </Link>
-                    <Link href="/login?role=vendor">
+                    <Link href="/vendor/login">
                         <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
                             <Button
                                 className="gap-2 px-8 py-6 text-lg border-2 border-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))]/10 transition-all duration-200 rounded-xl"
