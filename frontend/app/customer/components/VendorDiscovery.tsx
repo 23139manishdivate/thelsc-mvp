@@ -51,8 +51,9 @@ export default function VendorDiscovery() {
     };
 
     const handleSearch = async () => {
-        // Validate that pincode is entered
-        if (!area || area.trim() === '') {
+        // Bug 1 & 2: Validate and trim input
+        const trimmedArea = area?.trim();
+        if (!trimmedArea || trimmedArea === '') {
             setError('Please enter a pincode to search for vendors.');
             setVendors([]);
             return;
@@ -61,7 +62,8 @@ export default function VendorDiscovery() {
         setIsLoading(true);
         setError(null);
         try {
-            const data = await api.customer.getVendors(area.trim());
+            // Bug 2: Use trimmed value to avoid sending whitespace-only input
+            const data = await api.customer.getVendors(trimmedArea);
             setVendors(Array.isArray(data) ? data : []);
             if (Array.isArray(data) && data.length === 0) {
                 setError('No vendors found for this pincode.');
@@ -69,6 +71,7 @@ export default function VendorDiscovery() {
         } catch (error: any) {
             console.error('Error loading vendors:', error.message || 'Unknown error');
             setError('Failed to load vendors. Please try again.');
+            // Bug 3: Clear vendors on error to prevent stale data
             setVendors([]);
         } finally {
             setIsLoading(false);
@@ -223,6 +226,7 @@ export default function VendorDiscovery() {
                             }}
                             onKeyDown={(e) => {
                                 if (e.key === 'Enter') {
+                                    e.preventDefault();
                                     handleSearch();
                                 }
                             }}
