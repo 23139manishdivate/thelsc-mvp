@@ -21,6 +21,10 @@ import type {
     VendorDashboardStats,
     CustomerInsight,
     MenuMatrixItem,
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
+    ResetPasswordRequest,
+    ResetPasswordResponse,
 } from './types';
 
 
@@ -96,6 +100,16 @@ export const api = {
 
     login: async (data: LoginRequest): Promise<LoginResponse> => {
         const response = await apiClient.post<LoginResponse>('/auth/login', data);
+        return response.data;
+    },
+
+    forgotPassword: async (data: ForgotPasswordRequest): Promise<ForgotPasswordResponse> => {
+        const response = await apiClient.post<ForgotPasswordResponse>('/auth/forgot-password', data);
+        return response.data;
+    },
+
+    resetPassword: async (data: ResetPasswordRequest): Promise<ResetPasswordResponse> => {
+        const response = await apiClient.post<ResetPasswordResponse>('/auth/reset-password', data);
         return response.data;
     },
 
