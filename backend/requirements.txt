@@ -8,3 +8,4 @@ greenlet
 pyjwt
 aiosqlite
 passlib[bcrypt]
+resend
