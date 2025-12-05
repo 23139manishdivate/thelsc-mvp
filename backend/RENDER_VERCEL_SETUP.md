@@ -1,0 +1,229 @@
+# Environment Variables Setup for Render & Vercel
+
+## IMPORTANT: The "Not Found" Error
+
+The "Not Found" error you're seeing could be due to:
+
+1. **Missing environment variables** in Render (backend)
+2. **Database table not created** - The `password_reset_tokens` table needs to exist in Supabase
+3. **Backend not restarted** after deployment
+
+---
+
+## Step 1: Add Environment Variables in Render (Backend)
+
+### How to Add Environment Variables in Render
+
+1. **Go to Render Dashboard**: <https://dashboard.render.com>
+2. **Select your Backend Service** (the one running your FastAPI app)
+3. **Click on "Environment"** tab (in the left sidebar)
+4. **Click "Add Environment Variable"** button
+5. **Add each variable one by one**:
+
+```env
+ENVIRONMENT=production
+```
+
+```env
+RESEND_API_KEY=re_SZpnyLX9_CWpE5g39KcBF7SL68kaRmcWy
+```
+
+```env
+RESEND_FROM_EMAIL=your-verified-domain-email@yourdomain.com
+```
+
+*(Replace with your actual verified domain email from Resend)*
+
+```env
+FRONTEND_URL=https://your-frontend-domain.vercel.app
+```
+
+*(Replace with your actual Vercel frontend URL)*
+
+```env
+DATABASE_URL=your-supabase-connection-string
+```
+
+*(This should already be set, but verify it's correct)*
+
+```env
+SECRET_KEY=your-jwt-secret-key
+```
+
+*(This should already be set, but verify it's correct)*
+
+```env
+ALLOWED_ORIGINS=https://your-frontend-domain.vercel.app
+```
+
+*(Replace with your actual Vercel frontend URL)*
+
+6. **After adding all variables, click "Save Changes"**
+7. **Render will automatically restart your service** with the new environment variables
+
+---
+
+## Step 2: Verify Database Table Exists (CRITICAL!)
+
+The `password_reset_tokens` table must exist in your Supabase database. If it doesn't, the endpoint will fail.
+
+### Check if Table Exists
+
+1. Go to your **Supabase Dashboard**
+2. Navigate to **SQL Editor**
+3. Run this query to check:
+
+```sql
+SELECT table_name 
+FROM information_schema.tables 
+WHERE table_schema = 'public' 
+AND table_name = 'password_reset_tokens';
+```
+
+### If Table Doesn't Exist, Create It
+
+Run this SQL in Supabase SQL Editor:
+
+```sql
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token VARCHAR(255) UNIQUE NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    used BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    CONSTRAINT fk_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user_id ON password_reset_tokens(user_id);
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_token ON password_reset_tokens(token);
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_expires_at ON password_reset_tokens(expires_at);
+```
+
+**Note**: The table should be created automatically when the backend starts (if `Base.metadata.create_all` is working), but if it's not, run the SQL above.
+
+---
+
+## Step 3: Restart Backend Service
+
+After adding environment variables:
+
+1. Go to Render dashboard
+2. Click on your backend service
+3. Click **"Manual Deploy"** → **"Deploy latest commit"**
+   - OR click **"Restart"** if the service is already running
+
+This ensures the new environment variables are loaded.
+
+---
+
+## Step 4: Verify Backend is Working
+
+### Test the Endpoint
+
+1. Go to your backend API docs: `https://your-backend.onrender.com/docs`
+2. Find the `/auth/forgot-password` endpoint
+3. Test it with a valid email
+4. Check the response
+
+### Check Backend Logs
+
+1. In Render dashboard, go to your service
+2. Click **"Logs"** tab
+3. Look for any errors related to:
+   - Resend API
+   - Database connection
+   - Missing environment variables
+
+---
+
+## Step 5: Frontend Environment Variables (Vercel)
+
+The frontend might need the API URL. Check if you have:
+
+1. Go to **Vercel Dashboard**: <https://vercel.com/dashboard>
+2. Select your **Frontend Project**
+3. Go to **Settings** → **Environment Variables**
+4. Verify you have:
+
+```env
+NEXT_PUBLIC_API_URL=https://your-backend.onrender.com
+```
+
+If not, add it and redeploy.
+
+---
+
+## Step 6: Test the Flow
+
+1. Go to your live frontend: `https://your-frontend.vercel.app/forgot-password`
+2. Enter a **valid email** that exists in your database
+3. Click "Send Reset Link"
+4. Check:
+   - **Backend logs** in Render (for any errors)
+   - **Resend dashboard** (<https://resend.com/emails>) to see if email was sent
+   - **Email inbox** (and spam folder)
+
+---
+
+## Troubleshooting "Not Found" Error
+
+### If you still see "Not Found"
+
+1. **Check API URL**: Verify `NEXT_PUBLIC_API_URL` in Vercel points to correct backend
+2. **Check CORS**: Verify `ALLOWED_ORIGINS` in Render includes your Vercel URL
+3. **Check Endpoint**: Verify backend is deployed with latest code (the `/auth/forgot-password` endpoint exists)
+4. **Check Database**: Verify `password_reset_tokens` table exists
+5. **Check Logs**: Look at Render logs for specific error messages
+
+### Common Issues
+
+#### Issue: "404 Not Found" on API call
+
+- **Solution**: Check that the endpoint path is correct: `/auth/forgot-password`
+- Verify backend is running and deployed
+
+#### Issue: "500 Internal Server Error"
+
+- **Solution**: Check Render logs for specific error
+- Likely causes: Missing env vars, database connection issue, Resend API error
+
+#### Issue: Email not being sent
+
+- **Solution**:
+  - Check `RESEND_API_KEY` is correct in Render
+  - Check `ENVIRONMENT=production` is set
+  - Check Resend dashboard for delivery status
+  - Check Render logs for Resend errors
+
+#### Issue: Database error
+
+- **Solution**:
+  - Verify `DATABASE_URL` is correct in Render
+  - Verify `password_reset_tokens` table exists
+  - Check Supabase connection
+
+---
+
+## Quick Checklist
+
+- [ ] Added `ENVIRONMENT=production` in Render
+- [ ] Added `RESEND_API_KEY` in Render
+- [ ] Added `RESEND_FROM_EMAIL` in Render (with verified domain email)
+- [ ] Added `FRONTEND_URL` in Render (your Vercel URL)
+- [ ] Verified `DATABASE_URL` in Render (Supabase connection string)
+- [ ] Verified `password_reset_tokens` table exists in Supabase
+- [ ] Restarted/Redeployed backend service in Render
+- [ ] Verified `NEXT_PUBLIC_API_URL` in Vercel (points to Render backend)
+- [ ] Tested the forgot password flow
+- [ ] Checked Render logs for errors
+- [ ] Checked Resend dashboard for email delivery
+
+---
+
+## Need Help?
+
+1. **Check Render Logs**: Most errors will show up here
+2. **Check Resend Dashboard**: <https://resend.com/emails> - See if emails are being sent
+3. **Check Supabase Logs**: Verify database connections
+4. **Test API Directly**: Use the `/docs` endpoint to test the API
