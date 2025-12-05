@@ -7,7 +7,7 @@ import api from '@/lib/api';
 import Input from '@/components/ui/input';
 import Button from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { UtensilsCrossed, UserPlus, ChefHat } from 'lucide-react';
+import { UtensilsCrossed, UserPlus, ChefHat, Eye, EyeOff } from 'lucide-react';
 import Link from 'next/link';
 
 export default function RegisterPage() {
@@ -22,6 +22,8 @@ export default function RegisterPage() {
         password: '',
         confirmPassword: '',
     });
+    const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [selectedRole, setSelectedRole] = useState<'customer' | 'vendor'>('customer');
     const [isLoading, setIsLoading] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -223,28 +225,58 @@ export default function RegisterPage() {
                             />
 
                             {/* Password Input */}
-                            <Input
-                                type="password"
-                                name="password"
-                                label="Password"
-                                placeholder="Create a password (min. 6 characters)"
-                                value={formData.password}
-                                onChange={handleChange}
-                                error={errors.password}
-                                required
-                            />
+                            <div className="relative">
+                                <Input
+                                    type={showPassword ? "text" : "password"}
+                                    name="password"
+                                    label="Password"
+                                    placeholder="Create a password (min. 6 characters)"
+                                    value={formData.password}
+                                    onChange={handleChange}
+                                    error={errors.password}
+                                    required
+                                    className="pr-10"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPassword(!showPassword)}
+                                    className="absolute right-3 top-[2.5rem] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors"
+                                    aria-label={showPassword ? "Hide password" : "Show password"}
+                                >
+                                    {showPassword ? (
+                                        <EyeOff className="w-5 h-5" />
+                                    ) : (
+                                        <Eye className="w-5 h-5" />
+                                    )}
+                                </button>
+                            </div>
 
                             {/* Confirm Password Input */}
-                            <Input
-                                type="password"
-                                name="confirmPassword"
-                                label="Confirm Password"
-                                placeholder="Re-enter your password"
-                                value={formData.confirmPassword}
-                                onChange={handleChange}
-                                error={errors.confirmPassword}
-                                required
-                            />
+                            <div className="relative">
+                                <Input
+                                    type={showConfirmPassword ? "text" : "password"}
+                                    name="confirmPassword"
+                                    label="Confirm Password"
+                                    placeholder="Re-enter your password"
+                                    value={formData.confirmPassword}
+                                    onChange={handleChange}
+                                    error={errors.confirmPassword}
+                                    required
+                                    className="pr-10"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                                    className="absolute right-3 top-[2.5rem] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors"
+                                    aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                                >
+                                    {showConfirmPassword ? (
+                                        <EyeOff className="w-5 h-5" />
+                                    ) : (
+                                        <Eye className="w-5 h-5" />
+                                    )}
+                                </button>
+                            </div>
 
                             {/* Submit Button */}
                             <Button
