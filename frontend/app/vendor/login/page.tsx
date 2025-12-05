@@ -150,6 +150,13 @@ export default function VendorLoginPage() {
                                 Login as Vendor
                             </Button>
 
+                            {/* Forgot Password Link */}
+                            <div className="text-center mt-2">
+                                <Link href="/forgot-password" className="text-base text-[hsl(var(--primary))] font-medium hover:underline">
+                                    Forgot Password?
+                                </Link>
+                            </div>
+
                             {/* Register Link */}
                             <div className="text-center space-y-2">
                                 <p className="text-sm text-[hsl(var(--muted-foreground))]">
