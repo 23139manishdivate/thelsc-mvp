@@ -111,7 +111,7 @@ export const Header1 = () => {
                                                         <Link href="/login">
                                                             <Button
                                                                 size="sm"
-                                                                className="mt-10 bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary-dark))] text-white rounded-xl"
+                                                                className="mt-10 bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary-dark))] text-white !rounded-full"
                                                             >
                                                                 Get Started
                                                             </Button>
@@ -159,16 +159,18 @@ export const Header1 = () => {
                 <div className="flex justify-end w-full gap-3 items-center">
                     <DarkModeToggle />
                     <Link href="/login" className="hidden md:inline">
-                        <Button
-                            variant="ghost"
-                            className="text-[hsl(var(--foreground))] hover:text-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))/10] rounded-xl"
-                        >
-                            Sign in
-                        </Button>
+                        <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
+                            <Button
+                                variant="outline"
+                                className="border-2 border-[hsl(var(--border))] hover:border-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))/10] text-[hsl(var(--foreground))] hover:text-[hsl(var(--primary))] shadow-md hover:shadow-lg transition-all duration-200 !rounded-full"
+                            >
+                                Sign in
+                            </Button>
+                        </motion.div>
                     </Link>
                     <Link href="/register">
                         <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
-                            <Button className="bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary-dark))] text-white shadow-md hover:shadow-lg transition-all duration-200 rounded-xl">
+                            <Button className="bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary-dark))] text-white shadow-md hover:shadow-lg transition-all duration-200 !rounded-xl">
                                 Get Started
                             </Button>
                         </motion.div>
