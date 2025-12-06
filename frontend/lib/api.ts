@@ -79,7 +79,7 @@ apiClient.interceptors.response.use(
                 localStorage.removeItem('access_token');
                 localStorage.removeItem('user');
                 localStorage.removeItem('role');
-                window.location.href = '/login';
+                window.location.href = '/';
             }
         }
         // Return a rejected promise with the error object

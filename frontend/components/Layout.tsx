@@ -18,7 +18,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const handleLogout = () => {
         logout();
         setMobileNavOpen(false);
-        window.location.href = '/login';
+        window.location.href = '/';
     };
 
     return (
