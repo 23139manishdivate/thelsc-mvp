@@ -165,7 +165,7 @@ export default function LoginPage() {
                             {/* Forgot Password Link */}
                             <div className="text-center mt-2">
                                 <Link href="/forgot-password" className="text-base text-[hsl(var(--primary))] font-medium hover:underline">
-                                    {t('auth.login.forgotPassword')}
+                                    Forgot Password?
                                 </Link>
                             </div>
 
