@@ -2,7 +2,7 @@ from fastapi import FastAPI
 import os
 from fastapi.middleware.cors import CORSMiddleware
 from .database import engine, Base
-from .routers import auth, vendor, customer, notifications
+from .routers import auth, vendor, customer, notifications, push
 
 app = FastAPI(
     title="Tiffin Management System",
@@ -33,6 +33,7 @@ app.include_router(auth.router)
 app.include_router(vendor.router)
 app.include_router(customer.router)
 app.include_router(notifications.router)
+app.include_router(push.router)
 
 @app.get("/")
 async def root():

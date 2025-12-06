@@ -4,6 +4,7 @@ import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
+import { ServiceWorkerRegistration } from "./_components/service-worker-registration";
 
 const rethink = Rethink_Sans({
   subsets: ["latin"],
@@ -46,7 +47,7 @@ export const metadata: Metadata = {
   authors: [{ name: "TheLSC" }],
   creator: "TheLSC",
   publisher: "TheLSC",
-  manifest: "/manifest.json",
+  manifest: "/manifest.webmanifest",
   robots: {
     index: true,
     follow: true,
@@ -114,6 +115,7 @@ export default function RootLayout({
         <Providers>
           {children}
         </Providers>
+        <ServiceWorkerRegistration />
       </body>
     </html>
   );
