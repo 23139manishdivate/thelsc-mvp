@@ -76,7 +76,20 @@ export default function Home() {
             }}
           />
 
-          {/* Grid Pattern - Gradient & Visible */}
+          {/* Grid Pattern - Light Mode */}
+          <div className="absolute inset-0 block dark:hidden -z-10 [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]">
+            <div
+              className="absolute inset-0 bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--secondary))] opacity-15"
+              style={{
+                maskImage: 'linear-gradient(to right, black 1px, transparent 1px), linear-gradient(to bottom, black 1px, transparent 1px)',
+                WebkitMaskImage: 'linear-gradient(to right, black 1px, transparent 1px), linear-gradient(to bottom, black 1px, transparent 1px)',
+                maskSize: '30px 30px',
+                WebkitMaskSize: '30px 30px'
+              }}
+            />
+          </div>
+
+          {/* Grid Pattern - Dark Mode */}
           <div className="absolute inset-0 hidden dark:block -z-10 [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]">
             <div
               className="absolute inset-0 bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--secondary))] opacity-25"
@@ -118,7 +131,7 @@ export default function Home() {
               <div className="flex flex-col sm:flex-row gap-4 justify-center animate-fade-in">
                 <Link
                   href="/login"
-                  className="w-full sm:w-auto px-8 py-4 bg-[hsl(var(--primary))] text-white rounded-lg font-medium text-lg shadow-lg hover:shadow-xl hover:bg-[hsl(var(--primary-dark))] transition-all duration-200 flex items-center justify-center gap-2"
+                  className="w-full sm:w-auto px-8 py-4 bg-[hsl(var(--primary))] text-white rounded-2xl font-medium text-lg shadow-lg hover:shadow-xl hover:bg-[hsl(var(--primary-dark))] transition-all duration-200 flex items-center justify-center gap-2"
                 >
                   <Users className="w-5 h-5" />
                   {t('home.hero.orderAsCustomer')}
@@ -126,7 +139,7 @@ export default function Home() {
 
                 <Link
                   href="/vendor/login"
-                  className="w-full sm:w-auto px-8 py-4 bg-white dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg font-medium text-lg border-2 border-[hsl(var(--border))] dark:border-gray-600 hover:border-[hsl(var(--primary))] transition-all duration-200 flex items-center justify-center gap-2"
+                  className="w-full sm:w-auto px-8 py-4 bg-[hsl(var(--background))] dark:bg-[hsl(var(--muted))] text-[hsl(var(--foreground))] rounded-2xl font-medium text-lg border-2 border-[hsl(var(--border))] hover:border-[hsl(var(--primary))] hover:bg-[hsl(var(--muted))] dark:hover:bg-[hsl(var(--muted))]/80 shadow-lg hover:shadow-xl transition-all duration-200 flex items-center justify-center gap-2"
                 >
                   <ChefHat className="w-5 h-5" />
                   {t('home.hero.registerAsVendor')}
