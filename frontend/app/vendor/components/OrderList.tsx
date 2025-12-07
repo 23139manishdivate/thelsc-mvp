@@ -82,6 +82,7 @@ export default function OrderList() {
                         <Calendar className="w-5 h-5 text-[hsl(var(--muted-foreground))]" />
                         <input
                             type="date"
+                            aria-label="Select date"
                             value={selectedDate}
                             onChange={(e) => setSelectedDate(e.target.value)}
                             className="px-3 py-2 rounded-lg border-2 border-[hsl(var(--border))] focus:border-[hsl(var(--primary))] focus:ring-2 focus:ring-[hsl(var(--primary))] focus:ring-opacity-20 transition-all"
@@ -198,24 +199,20 @@ export default function OrderList() {
                                                         onValueChange={(value) => handleStatusUpdate(order.id, value as any)}
                                                     >
                                                         <SelectTrigger className="w-[140px] h-8">
-                                                            <SelectValue>
-                                                                <Badge variant={getOrderStatusBadge(order.status)} className="text-xs">
-                                                                    {order.status.toUpperCase()}
-                                                                </Badge>
-                                                            </SelectValue>
+                                                            <SelectValue />
                                                         </SelectTrigger>
                                                         <SelectContent>
-                                                            <SelectItem value="pending" className={getStatusColor('pending')}>
-                                                                Pending
+                                                            <SelectItem value="pending">
+                                                                <span className={getStatusColor('pending')}>Pending</span>
                                                             </SelectItem>
-                                                            <SelectItem value="accepted" className={getStatusColor('accepted')}>
-                                                                Accepted
+                                                            <SelectItem value="accepted">
+                                                                <span className={getStatusColor('accepted')}>Accepted</span>
                                                             </SelectItem>
-                                                            <SelectItem value="delivered" className={getStatusColor('delivered')}>
-                                                                Delivered
+                                                            <SelectItem value="delivered">
+                                                                <span className={getStatusColor('delivered')}>Delivered</span>
                                                             </SelectItem>
-                                                            <SelectItem value="cancelled" className={getStatusColor('cancelled')}>
-                                                                Cancel Order
+                                                            <SelectItem value="cancelled">
+                                                                <span className={getStatusColor('cancelled')}>Cancel Order</span>
                                                             </SelectItem>
                                                         </SelectContent>
                                                     </Select>
