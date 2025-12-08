@@ -342,7 +342,12 @@ async def get_my_customers(
     vendor: Vendor = Depends(get_current_vendor),
     db: AsyncSession = Depends(get_db)
 ):
-    """Get all customers who have set this vendor as their default."""
+    """Get all customers who have set this vendor as their default.
+    
+    OPTIMIZED: Uses batch aggregation query instead of N+1 queries.
+    """
+    from collections import defaultdict
+    
     # Query customer profiles where default_vendor_id matches this vendor
     result = await db.execute(
         select(CustomerProfile)
@@ -351,31 +356,55 @@ async def get_my_customers(
     )
     customer_profiles = result.scalars().all()
     
-    # Build response with billing information
+    if not customer_profiles:
+        return []
+    
+    # Extract customer IDs for batch query
+    customer_ids = [p.user_id for p in customer_profiles if p.user]
+    
+    if not customer_ids:
+        return []
+    
+    # OPTIMIZED: Single aggregation query for ALL customers at once
+    billing_result = await db.execute(
+        select(
+            Order.customer_id,
+            func.sum(Order.total_amount).label('total'),
+            func.count(Order.id).label('count')
+        )
+        .where(
+            Order.customer_id.in_(customer_ids),
+            Order.vendor_id == vendor.id,
+            Order.status == 'delivered'
+        )
+        .group_by(Order.customer_id)
+    )
+    billing_rows = billing_result.all()
+    
+    # Create lookup dict for billing data
+    billing_by_customer = {
+        row.customer_id: {"total": row.total or 0, "count": row.count or 0}
+        for row in billing_rows
+    }
+    
+    # Build response
     response = []
     for profile in customer_profiles:
         if not profile.user:
             continue
-            
-        # Calculate total billing for this customer (delivered orders only)
-        billing_result = await db.execute(
-            select(
-                func.sum(Order.total_amount).label('total'),
-                func.count(Order.id).label('count')
-            ).where(
-                Order.customer_id == profile.user_id,
-                Order.vendor_id == vendor.id,
-                Order.status == 'delivered'
-            )
+        
+        # Get billing data from pre-computed dict (O(1) lookup)
+        billing = billing_by_customer.get(
+            profile.user_id, 
+            {"total": 0, "count": 0}
         )
-        billing_row = billing_result.one()
         
         response.append(VendorCustomerResponse(
             customer_id=profile.user_id,
             customer_name=profile.user.name,
             customer_address=profile.current_address,
-            total_billing=billing_row.total or 0,
-            order_count=billing_row.count or 0
+            total_billing=billing["total"],
+            order_count=billing["count"]
         ))
     
     return response
@@ -470,10 +499,14 @@ async def get_customer_insights(
     vendor: Vendor = Depends(get_current_vendor),
     db: AsyncSession = Depends(get_db)
 ):
-    """Get deep insights into customer behavior."""
-    # Get all customers who have ever ordered or are default
-    # For now, let's focus on default customers as per blueprint "My Customers"
+    """Get deep insights into customer behavior.
     
+    OPTIMIZED: Uses batch queries instead of N+1 queries.
+    """
+    from ..utils.timezone import get_ist_now
+    from collections import defaultdict
+    
+    # Get all customers who have set this vendor as default
     result = await db.execute(
         select(CustomerProfile)
         .where(CustomerProfile.default_vendor_id == vendor.id)
@@ -481,32 +514,51 @@ async def get_customer_insights(
     )
     profiles = result.scalars().all()
     
+    if not profiles:
+        return []
+    
+    # Extract customer IDs for batch query
+    customer_ids = [p.user_id for p in profiles if p.user]
+    
+    if not customer_ids:
+        return []
+    
+    # OPTIMIZED: Single batch query to get ALL orders for ALL customers
+    orders_result = await db.execute(
+        select(Order)
+        .where(
+            Order.customer_id.in_(customer_ids),
+            Order.vendor_id == vendor.id
+        )
+        .order_by(Order.customer_id, Order.order_date.desc())
+    )
+    all_orders = orders_result.scalars().all()
+    
+    # Group orders by customer_id in memory (much faster than N queries)
+    orders_by_customer = defaultdict(list)
+    for order in all_orders:
+        orders_by_customer[order.customer_id].append(order)
+    
+    # Build insights
     insights = []
-    from ..utils.timezone import get_ist_now
     today = get_ist_now().date()
     
     for profile in profiles:
         if not profile.user:
             continue
-            
-        # Get order stats for this customer
-        orders_result = await db.execute(
-            select(Order).where(
-                Order.customer_id == profile.user_id,
-                Order.vendor_id == vendor.id
-            ).order_by(Order.order_date.desc())
-        )
-        orders = orders_result.scalars().all()
+        
+        # Get orders from pre-fetched data (O(1) lookup)
+        orders = orders_by_customer.get(profile.user_id, [])
         
         total_orders = len(orders)
         valid_orders = [o for o in orders if o.status == 'delivered']
         total_spend = sum(o.total_amount for o in valid_orders)
         
+        # Orders are already sorted by date desc, so first one is most recent
         last_order_date = orders[0].order_date if orders else None
         days_since = (today - last_order_date.date()).days if last_order_date else 999
         
-        # Determine Loyalty Tier (Simple logic based on total orders for now)
-        # In real app, could be orders per month
+        # Determine Loyalty Tier
         if total_orders > 50:
             tier = 'Gold'
         elif total_orders > 20:
@@ -541,33 +593,54 @@ async def get_menu_matrix(
     vendor: Vendor = Depends(get_current_vendor),
     db: AsyncSession = Depends(get_db)
 ):
-    """Get menu performance matrix data."""
+    """Get menu performance matrix data.
+    
+    OPTIMIZED: Uses batch query with aggregation instead of N+1 queries.
+    """
+    from collections import defaultdict
+    
     # Get all menu items
     items_result = await db.execute(
         select(MenuItem).where(MenuItem.vendor_id == vendor.id)
     )
     menu_items = items_result.scalars().all()
     
+    if not menu_items:
+        return []
+    
+    # Extract menu item IDs for batch query
+    menu_item_ids = [item.id for item in menu_items]
+    
+    # OPTIMIZED: Single batch query to get ALL order items for ALL menu items
+    # Join with Order to filter out cancelled orders
+    sales_result = await db.execute(
+        select(OrderItem)
+        .join(Order, OrderItem.order_id == Order.id)
+        .where(
+            OrderItem.menu_item_id.in_(menu_item_ids),
+            Order.status != 'cancelled'
+        )
+    )
+    all_sales = sales_result.scalars().all()
+    
+    # Aggregate sales data by menu_item_id in memory
+    sales_by_item = defaultdict(lambda: {"quantity": 0, "revenue": 0})
+    for sale in all_sales:
+        sales_by_item[sale.menu_item_id]["quantity"] += sale.quantity
+        sales_by_item[sale.menu_item_id]["revenue"] += float(sale.price_at_time * sale.quantity)
+    
+    # Build matrix
     matrix = []
     
     for item in menu_items:
-        # Get sales data
-        sales_result = await db.execute(
-            select(OrderItem).join(Order).where(
-                OrderItem.menu_item_id == item.id,
-                Order.status != 'cancelled'
-            )
-        )
-        sales = sales_result.scalars().all()
-        
-        quantity_sold = sum(s.quantity for s in sales)
-        revenue = sum(s.price_at_time * s.quantity for s in sales)
+        # Get aggregated data from pre-computed dict (O(1) lookup)
+        item_sales = sales_by_item.get(item.id, {"quantity": 0, "revenue": 0})
+        quantity_sold = item_sales["quantity"]
+        revenue = item_sales["revenue"]
         
         # Determine Quadrant (Simplified)
-        # Ideally this should be relative to average
-        # For now: High Sales > 50, High Price > 100
         is_high_sales = quantity_sold > 20 
-        is_high_price = item.price > 150
+        is_high_price = float(item.price) > 150
         
         if is_high_sales and is_high_price:
             quadrant = 'Star'
