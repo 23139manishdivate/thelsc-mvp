@@ -10,11 +10,9 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
-      - key: DATABASE_URL
-        sync: true
       - key: SECRET_KEY
         generateValue: true
-      - key: ALLOWED_ORIGINS
-        sync: true
       - key: ENVIRONMENT
         value: production
+      # DATABASE_URL and ALLOWED_ORIGINS are managed directly in Render Dashboard
+      # They are not included here because they contain sensitive/environment-specific values
