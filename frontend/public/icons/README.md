@@ -29,3 +29,4 @@ Until proper icons are created, you can:
 2. Generate icons using a tool like PWA Asset Generator
 3. Create icons manually using design software
 
+
