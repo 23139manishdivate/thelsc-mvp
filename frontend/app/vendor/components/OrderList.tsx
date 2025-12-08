@@ -6,7 +6,7 @@ import type { Order } from '@/lib/types';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import Button from '@/components/ui/button';
 import Badge, { getOrderStatusBadge } from '@/components/ui/badge';
-import { Calendar, Package, UserX } from 'lucide-react';
+import { Calendar, Package, UserX, CheckCircle, Truck, XCircle } from 'lucide-react';
 import {
     Select,
     SelectContent,
@@ -194,28 +194,38 @@ export default function OrderList() {
                                                         DELIVERED
                                                     </Badge>
                                                 ) : (
-                                                    <Select
-                                                        value={order.status}
-                                                        onValueChange={(value) => handleStatusUpdate(order.id, value as any)}
-                                                    >
-                                                        <SelectTrigger className="w-[140px] h-8">
-                                                            <SelectValue />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            <SelectItem value="pending">
-                                                                <span className={getStatusColor('pending')}>Pending</span>
-                                                            </SelectItem>
-                                                            <SelectItem value="accepted">
-                                                                <span className={getStatusColor('accepted')}>Accepted</span>
-                                                            </SelectItem>
-                                                            <SelectItem value="delivered">
-                                                                <span className={getStatusColor('delivered')}>Delivered</span>
-                                                            </SelectItem>
-                                                            <SelectItem value="cancelled">
-                                                                <span className={getStatusColor('cancelled')}>Cancel Order</span>
-                                                            </SelectItem>
-                                                        </SelectContent>
-                                                    </Select>
+                                                    <div className="flex gap-1">
+                                                        <Button
+                                                            size="sm"
+                                                            variant={order.status === 'accepted' ? 'primary' : 'outline'}
+                                                            onClick={() => handleStatusUpdate(order.id, 'accepted')}
+                                                            disabled={updatingOrderId === order.id || order.status === 'accepted'}
+                                                            className="p-2"
+                                                            title="Accept"
+                                                        >
+                                                            <CheckCircle className="w-4 h-4" />
+                                                        </Button>
+                                                        <Button
+                                                            size="sm"
+                                                            variant={order.status === 'delivered' ? 'primary' : 'outline'}
+                                                            onClick={() => handleStatusUpdate(order.id, 'delivered')}
+                                                            disabled={updatingOrderId === order.id || order.status === 'pending'}
+                                                            className="p-2"
+                                                            title={order.status === 'pending' ? 'Accept the order first' : 'Delivered'}
+                                                        >
+                                                            <Truck className="w-4 h-4" />
+                                                        </Button>
+                                                        <Button
+                                                            size="sm"
+                                                            variant={order.status === 'cancelled' ? 'danger' : 'outline'}
+                                                            onClick={() => handleStatusUpdate(order.id, 'cancelled')}
+                                                            disabled={updatingOrderId === order.id}
+                                                            className="p-2"
+                                                            title="Cancel"
+                                                        >
+                                                            <XCircle className="w-4 h-4" />
+                                                        </Button>
+                                                    </div>
                                                 )}
                                             </td>
                                             <td className="py-3 px-4 text-right">
