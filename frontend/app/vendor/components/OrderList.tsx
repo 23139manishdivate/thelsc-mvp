@@ -207,7 +207,7 @@ export default function OrderList() {
                                                         </Button>
                                                         <Button
                                                             size="sm"
-                                                            variant={order.status === 'delivered' ? 'primary' : 'outline'}
+                                                            variant="outline"
                                                             onClick={() => handleStatusUpdate(order.id, 'delivered')}
                                                             disabled={updatingOrderId === order.id || order.status === 'pending'}
                                                             className="p-2"
@@ -217,7 +217,7 @@ export default function OrderList() {
                                                         </Button>
                                                         <Button
                                                             size="sm"
-                                                            variant={order.status === 'cancelled' ? 'danger' : 'outline'}
+                                                            variant="outline"
                                                             onClick={() => handleStatusUpdate(order.id, 'cancelled')}
                                                             disabled={updatingOrderId === order.id}
                                                             className="p-2"
