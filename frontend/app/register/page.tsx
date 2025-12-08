@@ -145,15 +145,18 @@ export default function RegisterPage() {
                     </p>
                 </div>
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Create Account</CardTitle>
-                        <CardDescription>
+                <Card className=" !rounded-4xl border-white/55 bg-white/60 shadow-[0_25px_70px_rgba(0,0,0,0.14)] backdrop-blur-2xl ring-1 ring-white/40 dark:border-white/15 dark:bg-white/5 dark:ring-white/10">
+                    <CardHeader className="pb-3">
+                        <CardTitle className="flex items-center gap-2">
+                            <UserPlus className="w-5 h-5 text-[hsl(var(--primary))]" />
+                            <span>Create Account</span>
+                        </CardTitle>
+                        <CardDescription className="text-[15px]">
                             Fill in your details to get started
                         </CardDescription>
                     </CardHeader>
 
-                    <CardContent>
+                    <CardContent className="pt-2">
                         <form onSubmit={handleSubmit} className="space-y-4">
                             {/* Role Toggle */}
                             <div className="flex gap-2 p-1 bg-[hsl(var(--muted))] rounded-lg">

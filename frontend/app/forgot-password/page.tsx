@@ -88,20 +88,20 @@ export default function ForgotPasswordPage() {
                     </p>
                 </div>
 
-                <Card>
-                    <CardHeader>
+                <Card className=" !rounded-4xl border-white/55 bg-white/60 shadow-[0_25px_70px_rgba(0,0,0,0.14)] backdrop-blur-2xl ring-1 ring-white/40 dark:border-white/15 dark:bg-white/5 dark:ring-white/10">
+                    <CardHeader className="pb-3">
                         <CardTitle>
                             <div className="flex items-center gap-2">
-                                <Mail className="w-5 h-5" />
-                                {t('auth.forgotPassword.cardTitle')}
+                                <Mail className="w-5 h-5 text-[hsl(var(--primary))]" />
+                                <span>{t('auth.forgotPassword.cardTitle')}</span>
                             </div>
                         </CardTitle>
-                        <CardDescription>
+                        <CardDescription className="text-[15px]">
                             {t('auth.forgotPassword.cardDescription')}
                         </CardDescription>
                     </CardHeader>
 
-                    <CardContent>
+                    <CardContent className="pt-2">
                         {success ? (
                             <div className="space-y-4">
                                 <div className="p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-md">
