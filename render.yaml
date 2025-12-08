@@ -1,7 +1,7 @@
 services:
   - type: web
     name: thelsc-backend
-    env: python
+    runtime: python
     region: singapore
     plan: free
     buildCommand: cd backend && pip install -r requirements.txt
@@ -16,3 +16,5 @@ services:
         generateValue: true
       - key: ALLOWED_ORIGINS
         sync: true
+      - key: ENVIRONMENT
+        value: production
