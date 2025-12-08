@@ -1,8 +1,19 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Depends
+from fastapi.responses import JSONResponse
 import os
+import logging
+from datetime import datetime
 from fastapi.middleware.cors import CORSMiddleware
-from .database import engine, Base
+from .database import engine, Base, get_db, AsyncSessionLocal
 from .routers import auth, vendor, customer, notifications, push
+from sqlalchemy import text
+
+# Configure logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+# Environment detection
+IS_PRODUCTION = os.getenv("ENVIRONMENT", "development").lower() == "production"
 
 app = FastAPI(
     title="Tiffin Management System",
@@ -45,14 +56,86 @@ async def root():
 
 @app.get("/health")
 async def health_check():
-    """Health check endpoint for monitoring and deployment platforms"""
-    return {"status": "healthy"}
+    """Health check endpoint for monitoring and deployment platforms.
+    
+    This is a lightweight check that returns quickly.
+    For a more thorough check including database, use /health/deep
+    """
+    return {"status": "healthy", "timestamp": datetime.utcnow().isoformat()}
+
+
+@app.get("/health/deep")
+async def deep_health_check():
+    """Deep health check that verifies database connectivity.
+    
+    Use this endpoint for thorough health monitoring.
+    Also serves as a keep-alive endpoint to prevent cold starts.
+    """
+    db_status = "unknown"
+    db_latency_ms = None
+    
+    try:
+        start_time = datetime.utcnow()
+        
+        # Test database connection with a simple query
+        async with AsyncSessionLocal() as session:
+            result = await session.execute(text("SELECT 1"))
+            result.scalar()
+        
+        end_time = datetime.utcnow()
+        db_latency_ms = (end_time - start_time).total_seconds() * 1000
+        db_status = "connected"
+        
+    except Exception as e:
+        db_status = f"error: {str(e)}"
+        logger.error(f"Database health check failed: {e}")
+    
+    return {
+        "status": "healthy" if db_status == "connected" else "degraded",
+        "timestamp": datetime.utcnow().isoformat(),
+        "database": {
+            "status": db_status,
+            "latency_ms": round(db_latency_ms, 2) if db_latency_ms else None
+        }
+    }
+
+
+@app.get("/ping")
+async def ping():
+    """Ultra-lightweight ping endpoint for keep-alive services.
+    
+    This endpoint is designed for external cron/monitoring services
+    to prevent Render cold starts. It returns immediately with minimal overhead.
+    
+    Recommended: Set up a free cron service (like cron-job.org or UptimeRobot)
+    to ping this endpoint every 5-10 minutes.
+    """
+    return "pong"
 
 
 @app.on_event("startup")
 async def startup():
+    """Application startup: Initialize database tables and warm up connections."""
+    logger.info("Starting up application...")
+    
     # Create tables on startup
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    
+    # Warm up database connection pool
+    try:
+        async with AsyncSessionLocal() as session:
+            await session.execute(text("SELECT 1"))
+        logger.info("Database connection warmed up successfully")
+    except Exception as e:
+        logger.error(f"Failed to warm up database connection: {e}")
+    
+    logger.info(f"Application started in {'PRODUCTION' if IS_PRODUCTION else 'DEVELOPMENT'} mode")
 
-# Force reload comment
+
+@app.on_event("shutdown")
+async def shutdown():
+    """Application shutdown: Clean up resources."""
+    logger.info("Shutting down application...")
+    await engine.dispose()
+    logger.info("Database connections closed")
