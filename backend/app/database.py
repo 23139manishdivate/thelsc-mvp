@@ -1,6 +1,14 @@
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker, declarative_base
+from sqlalchemy.pool import NullPool
 import os
+import logging
+
+logger = logging.getLogger(__name__)
+
+# Environment detection
+IS_PRODUCTION = os.getenv("ENVIRONMENT", "development").lower() == "production"
+IS_DEVELOPMENT = not IS_PRODUCTION
 
 # For testing/development, use SQLite if DATABASE_URL not set
 # For production, use PostgreSQL
@@ -38,9 +46,14 @@ if "postgresql" in DATABASE_URL and "?" in DATABASE_URL:
 
 # Configure connection arguments based on database type
 connect_args = {}
+engine_kwargs = {}
+
 if "sqlite" in DATABASE_URL:
     # SQLite-specific configuration
     connect_args = {"check_same_thread": False}
+    engine_kwargs = {
+        "echo": IS_DEVELOPMENT,  # Only log SQL in development
+    }
 elif "postgresql" in DATABASE_URL:
     # PostgreSQL with pgbouncer - disable prepared statements
     # This is CRITICAL for pgbouncer compatibility
@@ -49,14 +62,27 @@ elif "postgresql" in DATABASE_URL:
         "statement_cache_size": 0,  # Disable prepared statements for pgbouncer
         "server_settings": {
             "jit": "off"  # Disable JIT to avoid issues with pgbouncer
-        }
+        },
+        "command_timeout": 60,  # 60 second timeout for queries
     }
+    
+    # Production-optimized engine settings for PostgreSQL
+    engine_kwargs = {
+        "echo": IS_DEVELOPMENT,  # Only log SQL in development (HUGE performance gain)
+        "pool_pre_ping": True,  # Check connection health before use
+        "pool_size": 5,  # Base number of connections to maintain
+        "max_overflow": 10,  # Allow up to 15 total connections (5 + 10)
+        "pool_recycle": 300,  # Recycle connections every 5 minutes (Supabase compatibility)
+        "pool_timeout": 30,  # Wait up to 30s for a connection from pool
+    }
+    
+    logger.info(f"PostgreSQL configured - Production mode: {IS_PRODUCTION}")
 
-# Create engine
+# Create engine with optimized settings
 engine = create_async_engine(
     DATABASE_URL, 
-    echo=True,
-    connect_args=connect_args
+    connect_args=connect_args,
+    **engine_kwargs
 )
 
 AsyncSessionLocal = sessionmaker(
@@ -66,5 +92,16 @@ AsyncSessionLocal = sessionmaker(
 Base = declarative_base()
 
 async def get_db():
+    """
+    Dependency that provides a database session.
+    Properly handles session lifecycle with automatic cleanup.
+    """
     async with AsyncSessionLocal() as session:
-        yield session
+        try:
+            yield session
+        except Exception as e:
+            await session.rollback()
+            logger.error(f"Database session error: {e}")
+            raise
+        finally:
+            await session.close()
