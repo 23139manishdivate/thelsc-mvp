@@ -78,10 +78,10 @@ export function NotificationBell() {
         <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
             <DropdownMenuTrigger asChild>
                 <div className="relative inline-block">
-                    <Button variant="ghost" className="p-2 h-9 w-9 rounded-full relative">
-                        <Bell className="h-5 w-5" />
+                    <Button variant="ghost" className="p-2 h-12 w-12 rounded-full relative">
+                        <Bell className="h-8 w-8" />
                         {unreadCount > 0 && (
-                            <span className="absolute top-0 right-0 h-4 w-4 rounded-full bg-red-500 text-[10px] font-bold text-white flex items-center justify-center">
+                            <span className="absolute -top-1 -right-1 h-6 w-6 rounded-full bg-red-500 text-xs font-bold text-white flex items-center justify-center">
                                 {unreadCount}
                             </span>
                         )}
