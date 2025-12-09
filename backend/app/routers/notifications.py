@@ -155,6 +155,15 @@ async def update_notification_preferences(
     db: AsyncSession = Depends(get_db)
 ):
     """Update notification preferences for current user."""
+    # Normalize preference payload into a JSON-serializable dict
+    def _serialize_prefs(pref_map):
+        if not pref_map:
+            return None
+        return {
+            key: value.dict() if hasattr(value, "dict") else value
+            for key, value in pref_map.items()
+        }
+
     result = await db.execute(
         select(NotificationPreference).where(
             NotificationPreference.user_id == current_user.id
@@ -168,7 +177,7 @@ async def update_notification_preferences(
             user_id=current_user.id,
             push_enabled=prefs_update.push_enabled if prefs_update.push_enabled is not None else True,
             in_app_enabled=prefs_update.in_app_enabled if prefs_update.in_app_enabled is not None else True,
-            preferences=prefs_update.preferences.dict() if prefs_update.preferences else None
+            preferences=_serialize_prefs(prefs_update.preferences)
         )
         db.add(pref)
     else:
