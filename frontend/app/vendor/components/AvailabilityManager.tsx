@@ -384,7 +384,7 @@ export default function AvailabilityManager() {
                                     </Button>
                                     <Button
                                         size="sm"
-                                        variant={!pendingChange.lunchAvailable ? 'destructive' : 'outline'}
+                                        variant={!pendingChange.lunchAvailable ? 'danger' : 'outline'}
                                         onClick={() => setPendingChange(prev => prev ? { ...prev, lunchAvailable: false } : null)}
                                     >
                                         <X className="h-4 w-4 mr-1" />
@@ -406,7 +406,7 @@ export default function AvailabilityManager() {
                                     </Button>
                                     <Button
                                         size="sm"
-                                        variant={!pendingChange.dinnerAvailable ? 'destructive' : 'outline'}
+                                        variant={!pendingChange.dinnerAvailable ? 'danger' : 'outline'}
                                         onClick={() => setPendingChange(prev => prev ? { ...prev, dinnerAvailable: false } : null)}
                                     >
                                         <X className="h-4 w-4 mr-1" />
