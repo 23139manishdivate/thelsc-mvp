@@ -25,7 +25,9 @@ from ..models import (
 from ..utils.timezone import get_ist_now
 
 # VAPID Configuration
-VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY")
+# Handle escaped newlines in private key from .env file
+_vapid_private_key_raw = os.getenv("VAPID_PRIVATE_KEY", "")
+VAPID_PRIVATE_KEY = _vapid_private_key_raw.replace("\\n", "\n") if _vapid_private_key_raw else None
 VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY")
 VAPID_CLAIMS_EMAIL = os.getenv("VAPID_CLAIMS_EMAIL", "mailto:support@thelsc.in")
 
