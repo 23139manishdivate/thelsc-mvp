@@ -900,3 +900,4 @@ The service worker implements a **network-first, cache fallback** strategy for a
 - [ ] Icons display correctly in manifest
 - [ ] App installs and launches in standalone mode
 
+

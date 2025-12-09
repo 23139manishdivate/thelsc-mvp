@@ -47,15 +47,25 @@ export async function subscribeToPushNotifications(
       throw new Error('Push messaging is not supported');
     }
 
-    // TODO: Add VAPID public key here
-    // The VAPID public key should be obtained from your backend
-    // Example: const vapidPublicKey = 'YOUR_VAPID_PUBLIC_KEY';
-    const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+    // Get VAPID public key from environment or fetch from backend
+    let vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
 
     if (!vapidPublicKey) {
-      console.warn(
-        '[Push] VAPID public key not configured. Set NEXT_PUBLIC_VAPID_PUBLIC_KEY environment variable.'
-      );
+      // Try to fetch from backend
+      try {
+        const { api } = await import('./api');
+        const response = await api.push.getVapidPublicKey();
+        vapidPublicKey = response.public_key;
+      } catch (error) {
+        console.warn(
+          '[Push] VAPID public key not configured. Set NEXT_PUBLIC_VAPID_PUBLIC_KEY environment variable or configure backend.'
+        );
+        return null;
+      }
+    }
+
+    if (!vapidPublicKey) {
+      console.warn('[Push] VAPID public key not available.');
       return null;
     }
 
@@ -141,14 +151,14 @@ export async function unsubscribeFromPushNotifications(
 /**
  * Send push subscription to backend
  * @param subscription - Push subscription object
- * @param apiUrl - Backend API URL (defaults to /api/push/subscribe)
  * @returns Promise resolving to true if sent successfully, false otherwise
  */
 export async function sendSubscriptionToBackend(
-  subscription: PushSubscription,
-  apiUrl: string = '/api/push/subscribe'
+  subscription: PushSubscription
 ): Promise<boolean> {
   try {
+    const { api } = await import('./api');
+    
     const subscriptionData: PushSubscriptionData = {
       endpoint: subscription.endpoint,
       keys: {
@@ -157,18 +167,7 @@ export async function sendSubscriptionToBackend(
       },
     };
 
-    const response = await fetch(apiUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(subscriptionData),
-    });
-
-    if (!response.ok) {
-      throw new Error(`Failed to send subscription: ${response.statusText}`);
-    }
-
+    await api.push.subscribe(subscriptionData);
     return true;
   } catch (error) {
     console.error('[Push] Error sending subscription to backend:', error);

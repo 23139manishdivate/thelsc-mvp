@@ -5,6 +5,7 @@ import { AuthProvider } from '@/contexts/AuthContext';
 import { CartProvider } from '@/contexts/CartContext';
 import { LocaleProvider, useLocale } from '@/contexts/LocaleContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
+import { NotificationProvider } from '@/contexts/NotificationContext';
 import { NextIntlClientProvider } from 'next-intl';
 import { Toaster } from 'sonner';
 
@@ -35,10 +36,12 @@ export function Providers({ children }: { children: ReactNode }) {
             <LocaleProvider>
                 <IntlWrapper>
                     <AuthProvider>
-                        <CartProvider>
-                            {children}
-                            <Toaster />
-                        </CartProvider>
+                        <NotificationProvider>
+                            <CartProvider>
+                                {children}
+                                <Toaster />
+                            </CartProvider>
+                        </NotificationProvider>
                     </AuthProvider>
                 </IntlWrapper>
             </LocaleProvider>

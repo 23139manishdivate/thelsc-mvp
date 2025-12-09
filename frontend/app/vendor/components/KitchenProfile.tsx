@@ -10,6 +10,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import Badge from '@/components/ui/badge';
 import { Plus, Edit, Save } from 'lucide-react';
 import CustomerList from './CustomerList';
+import AvailabilityManager from './AvailabilityManager';
 
 export default function KitchenProfile() {
     const [profile, setProfile] = useState<Vendor | null>(null);
@@ -311,6 +312,9 @@ export default function KitchenProfile() {
                     )}
                 </CardContent>
             </Card>
+
+            {/* Availability Section */}
+            <AvailabilityManager />
 
             {/* My Customers Section */}
             <Card>

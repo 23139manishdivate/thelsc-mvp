@@ -252,7 +252,59 @@
         "newOrder": "नया ऑर्डर प्राप्त हुआ",
         "orderStatusChanged": "ऑर्डर स्थिति अपडेट की गई",
         "orderConfirmed": "आपके ऑर्डर की पुष्टि की गई है",
-        "orderDelivered": "आपका ऑर्डर डिलीवर कर दिया गया है"
+        "orderDelivered": "आपका ऑर्डर डिलीवर कर दिया गया है",
+        "types": {
+            "order_accepted": {
+                "title": "ऑर्डर स्वीकृत",
+                "body": "{vendorName} से आपका {mealType} ऑर्डर स्वीकार कर लिया गया है"
+            },
+            "order_delivered": {
+                "title": "ऑर्डर डिलीवर",
+                "body": "{vendorName} से आपका {mealType} ऑर्डर डिलीवर कर दिया गया है"
+            },
+            "order_cancelled_by_vendor": {
+                "title": "ऑर्डर रद्द",
+                "body": "{vendorName} ने आपका {mealType} ऑर्डर रद्द कर दिया। कारण: {reason}"
+            },
+            "new_order": {
+                "title": "नया ऑर्डर",
+                "body": "{customerName} से नया {mealType} ऑर्डर - ₹{amount}"
+            },
+            "order_cancelled_by_customer": {
+                "title": "ऑर्डर रद्द",
+                "body": "{customerName} ने अपना {mealType} ऑर्डर रद्द कर दिया"
+            },
+            "vendor_unavailable_lunch": {
+                "title": "विक्रेता अनुपलब्ध",
+                "body": "{vendorName} {date} को लंच के लिए अनुपलब्ध है। आपका ऑर्डर प्रभावित हो सकता है।"
+            },
+            "vendor_unavailable_dinner": {
+                "title": "विक्रेता अनुपलब्ध",
+                "body": "{vendorName} {date} को डिनर के लिए अनुपलब्ध है। आपका ऑर्डर प्रभावित हो सकता है।"
+            },
+            "vendor_unavailable_full_day": {
+                "title": "विक्रेता अनुपलब्ध",
+                "body": "{vendorName} {date} को अनुपलब्ध है। आपके ऑर्डर प्रभावित हो सकते हैं।"
+            },
+            "system_announcement": {
+                "title": "घोषणा",
+                "body": "{message}"
+            },
+            "welcome": {
+                "title": "The LSC में आपका स्वागत है!",
+                "body": "स्वागत है {name}! स्थानीय टिफिन विक्रेताओं की खोज करें और स्वादिष्ट घर का बना खाना ऑर्डर करें।"
+            }
+        },
+        "preferences": {
+            "title": "सूचना प्राथमिकताएं",
+            "pushEnabled": "पुश सूचनाएं",
+            "pushDescription": "अपने डिवाइस पर पुश सूचनाएं प्राप्त करें",
+            "inAppEnabled": "ऐप में सूचनाएं",
+            "inAppDescription": "ऐप में सूचनाएं दिखाएं",
+            "perTypeSettings": "सूचना प्रकार",
+            "saveSuccess": "प्राथमिकताएं सफलतापूर्वक सहेजी गईं",
+            "saveError": "प्राथमिकताएं सहेजने में विफल"
+        }
     },
     "language": {
         "selectLanguage": "भाषा चुनें",

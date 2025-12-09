@@ -25,6 +25,14 @@ import type {
     ForgotPasswordResponse,
     ResetPasswordRequest,
     ResetPasswordResponse,
+    Notification,
+    UnreadCountResponse,
+    NotificationPreferences,
+    NotificationPreferencesUpdate,
+    VendorAvailabilityCreate,
+    VendorAvailabilityResponse,
+    AvailabilityChangeResponse,
+    VendorWithAvailability,
 } from './types';
 
 
@@ -250,6 +258,82 @@ export const api = {
         getVendorLockStatus: async (): Promise<VendorLockStatus> => {
             const response = await apiClient.get<VendorLockStatus>('/customer/vendor-lock-status');
             return response.data;
+        },
+    },
+
+    // ===== Notification Endpoints =====
+
+    notifications: {
+        getAll: async (limit: number = 50, unreadOnly: boolean = false): Promise<Notification[]> => {
+            const params: Record<string, unknown> = { limit };
+            if (unreadOnly) params.unread_only = true;
+            const response = await apiClient.get<Notification[]>('/notifications/', { params });
+            return response.data;
+        },
+
+        getUnreadCount: async (): Promise<UnreadCountResponse> => {
+            const response = await apiClient.get<UnreadCountResponse>('/notifications/unread-count');
+            return response.data;
+        },
+
+        markAsRead: async (notificationId: string): Promise<void> => {
+            await apiClient.put(`/notifications/${notificationId}/read`);
+        },
+
+        markAllAsRead: async (): Promise<void> => {
+            await apiClient.put('/notifications/mark-all-read');
+        },
+
+        getPreferences: async (): Promise<NotificationPreferences> => {
+            const response = await apiClient.get<NotificationPreferences>('/notifications/preferences');
+            return response.data;
+        },
+
+        updatePreferences: async (data: NotificationPreferencesUpdate): Promise<NotificationPreferences> => {
+            const response = await apiClient.put<NotificationPreferences>('/notifications/preferences', data);
+            return response.data;
+        },
+    },
+
+    // ===== Push Subscription Endpoints =====
+
+    push: {
+        getVapidPublicKey: async (): Promise<{ public_key: string }> => {
+            const response = await apiClient.get<{ public_key: string }>('/push/vapid-public-key');
+            return response.data;
+        },
+
+        subscribe: async (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }): Promise<void> => {
+            await apiClient.post('/push/subscribe', subscription);
+        },
+
+        unsubscribe: async (): Promise<void> => {
+            await apiClient.delete('/push/unsubscribe');
+        },
+
+        unsubscribeEndpoint: async (endpoint: string): Promise<void> => {
+            await apiClient.delete(`/push/unsubscribe/${encodeURIComponent(endpoint)}`);
+        },
+    },
+
+    // ===== Vendor Availability Endpoints =====
+
+    availability: {
+        get: async (startDate?: string, endDate?: string): Promise<VendorAvailabilityResponse[]> => {
+            const params: Record<string, string> = {};
+            if (startDate) params.start_date = startDate;
+            if (endDate) params.end_date = endDate;
+            const response = await apiClient.get<VendorAvailabilityResponse[]>('/vendor/availability', { params });
+            return response.data;
+        },
+
+        set: async (data: VendorAvailabilityCreate): Promise<AvailabilityChangeResponse> => {
+            const response = await apiClient.post<AvailabilityChangeResponse>('/vendor/availability', data);
+            return response.data;
+        },
+
+        reset: async (date: string): Promise<void> => {
+            await apiClient.delete(`/vendor/availability/${date}`);
         },
     },
 };

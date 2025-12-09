@@ -202,3 +202,4 @@ ORDER BY idx_scan DESC;
 - `backend/render.yaml` - Added ENVIRONMENT variable
 - `backend/performance_indexes.sql` - Index creation script (NEW)
 - `backend/PERFORMANCE_OPTIMIZATION.md` - This documentation (NEW)
+

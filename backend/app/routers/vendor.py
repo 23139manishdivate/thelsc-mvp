@@ -1,17 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException, Header
+from fastapi import APIRouter, Depends, HTTPException, Header, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select, func, and_
 from sqlalchemy.orm import selectinload
 from ..database import get_db
-from ..models import User, Vendor, MenuItem, Order, OrderItem, CustomerProfile, Notification
+from ..models import User, Vendor, MenuItem, Order, OrderItem, CustomerProfile, Notification, VendorAvailability
 from ..schemas import (
     VendorProfileCreate, VendorProfileResponse,
     MenuItemCreate, MenuItemUpdate, MenuItemResponse,
     OrderResponse, OrderStatusUpdate, BillingResponse,
     OrderItemResponse, VendorCustomerResponse,
     VendorDashboardStats, KPIStats, ChartDataPoint,
-    CustomerInsight, MenuMatrixItem
+    CustomerInsight, MenuMatrixItem,
+    VendorAvailabilityCreate, VendorAvailabilityResponse,
+    AvailabilityChangeResponse
 )
+from ..services.notification_service import NotificationService
+from ..utils.timezone import get_ist_now
 from typing import List, Optional, Dict
 from datetime import datetime, date, timedelta
 from uuid import UUID
@@ -20,6 +24,12 @@ import jwt
 router = APIRouter(prefix="/vendor", tags=["Vendor"])
 
 from ..config import SECRET_KEY, ALGORITHM
+
+# Valid order state transitions for vendors
+VENDOR_VALID_TRANSITIONS = {
+    'pending': {'accepted', 'cancelled_by_vendor'},
+    'accepted': {'delivered', 'cancelled_by_vendor'},
+}
 
 async def get_current_vendor(Authorization: str = Header(...), db: AsyncSession = Depends(get_db)):
     """Extract user from JWT token and verify they are a vendor."""
@@ -239,7 +249,14 @@ async def update_order_status(
     vendor: Vendor = Depends(get_current_vendor),
     db: AsyncSession = Depends(get_db)
 ):
-    """Update order status and notify customer."""
+    """Update order status and notify customer.
+    
+    Valid transitions for vendors:
+    - pending -> accepted, cancelled_by_vendor
+    - accepted -> delivered, cancelled_by_vendor
+    
+    When cancelling (status='cancelled_by_vendor'), cancellation_reason is required.
+    """
     order_id_str = str(order_id)
     
     # Get the order with eager loading
@@ -259,8 +276,8 @@ async def update_order_status(
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
     
-    # Prevent status updates on cancelled orders
-    if order.status == 'cancelled':
+    # Prevent status updates on cancelled orders (both types)
+    if order.status in ('cancelled_by_customer', 'cancelled_by_vendor', 'cancelled'):
         raise HTTPException(
             status_code=400, 
             detail="Cannot update status of a cancelled order"
@@ -273,17 +290,56 @@ async def update_order_status(
             detail="Cannot update status of a delivered order"
         )
     
-    # Update status
-    old_status = order.status
-    order.status = update.status
+    # Validate state transition
+    current_status = order.status
+    new_status = update.status
     
-    # Create notification for customer
-    notification = Notification(
-        user_id=order.customer_id,
-        message=f"Your order status has been updated to: {update.status}",
-        type='order_update'
+    # Map legacy 'cancelled' to 'cancelled_by_vendor' for backwards compatibility
+    if new_status == 'cancelled':
+        new_status = 'cancelled_by_vendor'
+    
+    valid_next_states = VENDOR_VALID_TRANSITIONS.get(current_status, set())
+    if new_status not in valid_next_states:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid status transition from '{current_status}' to '{new_status}'. Valid transitions: {valid_next_states}"
+        )
+    
+    # Require cancellation reason when vendor cancels
+    if new_status == 'cancelled_by_vendor':
+        if not update.cancellation_reason:
+            raise HTTPException(
+                status_code=400,
+                detail="cancellation_reason is required when cancelling an order"
+            )
+    
+    # Get vendor user for notification service
+    vendor_user_result = await db.execute(
+        select(User).where(User.id == vendor.user_id)
     )
-    db.add(notification)
+    vendor_user = vendor_user_result.scalar_one_or_none()
+    
+    # Update order status
+    old_status = order.status
+    order.status = new_status
+    
+    # Set cancellation fields if cancelling
+    if new_status == 'cancelled_by_vendor':
+        order.cancellation_reason = update.cancellation_reason
+        order.cancelled_by = vendor.user_id
+        order.cancelled_at = get_ist_now()
+    
+    # Create notification using the centralized service
+    notification_service = NotificationService(db)
+    
+    if new_status == 'accepted':
+        await notification_service.notify_order_accepted(order, vendor)
+    elif new_status == 'delivered':
+        await notification_service.notify_order_delivered(order, vendor)
+    elif new_status == 'cancelled_by_vendor':
+        await notification_service.notify_order_cancelled_by_vendor(
+            order, vendor, update.cancellation_reason
+        )
     
     await db.commit()
     await db.refresh(order)
@@ -312,7 +368,10 @@ async def update_order_status(
         meal_type=order.meal_type,
         customer_name=customer.name if customer else None,
         customer_address=customer_address,
-        items=order_items
+        items=order_items,
+        cancellation_reason=order.cancellation_reason,
+        cancelled_by=order.cancelled_by,
+        cancelled_at=order.cancelled_at
     )
 
 @router.get("/billing", response_model=BillingResponse)
@@ -663,3 +722,232 @@ async def get_menu_matrix(
     return matrix
 
 
+# ==================== VENDOR AVAILABILITY ENDPOINTS ====================
+
+@router.post("/availability", response_model=AvailabilityChangeResponse)
+async def set_availability(
+    availability_data: VendorAvailabilityCreate,
+    vendor: Vendor = Depends(get_current_vendor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Set vendor availability for a specific date.
+    
+    When marking unavailable, the system will:
+    1. Create/update the availability record
+    2. Find affected orders (pending/accepted for that date and meal type)
+    3. Notify affected customers
+    4. Return affected order IDs
+    """
+    from ..utils.timezone import get_ist_now
+    
+    # Validate date is not in the past
+    today = get_ist_now().date()
+    if availability_data.date < today:
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot set availability for past dates"
+        )
+    
+    # Check if availability record exists for this date
+    result = await db.execute(
+        select(VendorAvailability).where(
+            VendorAvailability.vendor_id == vendor.id,
+            VendorAvailability.date == availability_data.date
+        )
+    )
+    existing = result.scalar_one_or_none()
+    
+    if existing:
+        # Track what changed to know which meals are newly unavailable
+        lunch_became_unavailable = existing.lunch_available and not availability_data.lunch_available
+        dinner_became_unavailable = existing.dinner_available and not availability_data.dinner_available
+        
+        # Update existing record
+        existing.lunch_available = availability_data.lunch_available
+        existing.dinner_available = availability_data.dinner_available
+        existing.updated_at = get_ist_now()
+        availability = existing
+    else:
+        # Create new record
+        availability = VendorAvailability(
+            vendor_id=vendor.id,
+            date=availability_data.date,
+            lunch_available=availability_data.lunch_available,
+            dinner_available=availability_data.dinner_available
+        )
+        db.add(availability)
+        
+        # Track what's being marked unavailable
+        lunch_became_unavailable = not availability_data.lunch_available
+        dinner_became_unavailable = not availability_data.dinner_available
+    
+    await db.flush()
+    await db.refresh(availability)
+    
+    # Find affected orders and notify customers
+    affected_order_ids = []
+    notifications_sent = 0
+    
+    # Determine which meal types are affected
+    affected_meals = []
+    if lunch_became_unavailable:
+        affected_meals.append('lunch')
+    if dinner_became_unavailable:
+        affected_meals.append('dinner')
+    
+    if affected_meals:
+        # Find orders that are affected (pending or accepted, matching date and meal type)
+        orders_query = select(Order).where(
+            Order.vendor_id == vendor.id,
+            Order.status.in_(['pending', 'accepted']),
+            func.date(Order.order_date) == availability_data.date,
+            Order.meal_type.in_(affected_meals)
+        ).options(selectinload(Order.customer))
+        
+        orders_result = await db.execute(orders_query)
+        affected_orders = orders_result.scalars().all()
+        
+        # Group orders by customer for bulk notification
+        from collections import defaultdict
+        customer_orders = defaultdict(list)
+        
+        for order in affected_orders:
+            affected_order_ids.append(str(order.id))
+            customer_orders[order.customer_id].append(order)
+        
+        # Notify each affected customer
+        notification_service = NotificationService(db)
+        
+        for customer_id, orders in customer_orders.items():
+            # Determine affected meal type for this customer
+            meal_types = set(o.meal_type for o in orders)
+            if len(meal_types) == 2:
+                affected_meal = 'full_day'
+            else:
+                affected_meal = list(meal_types)[0]
+            
+            order_ids_for_customer = [str(o.id) for o in orders]
+            
+            notification = await notification_service.notify_vendor_unavailable(
+                customer_id=str(customer_id),
+                vendor=vendor,
+                affected_date=availability_data.date.isoformat(),
+                affected_meal=affected_meal,
+                affected_order_ids=order_ids_for_customer
+            )
+            
+            if notification:
+                notifications_sent += 1
+    
+    await db.commit()
+    await db.refresh(availability)
+    
+    return AvailabilityChangeResponse(
+        availability=VendorAvailabilityResponse(
+            id=availability.id,
+            vendor_id=availability.vendor_id,
+            date=availability.date,
+            lunch_available=availability.lunch_available,
+            dinner_available=availability.dinner_available,
+            created_at=availability.created_at,
+            updated_at=availability.updated_at
+        ),
+        affected_order_count=len(affected_order_ids),
+        affected_order_ids=affected_order_ids,
+        notifications_sent=notifications_sent
+    )
+
+
+@router.get("/availability", response_model=list[VendorAvailabilityResponse])
+async def get_availability(
+    start_date: Optional[str] = Query(None, description="Start date (YYYY-MM-DD)"),
+    end_date: Optional[str] = Query(None, description="End date (YYYY-MM-DD)"),
+    vendor: Vendor = Depends(get_current_vendor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Get vendor availability records for a date range.
+    
+    If no dates provided, returns availability for the next 30 days.
+    Note: Dates without records are considered fully available.
+    """
+    from ..utils.timezone import get_ist_now
+    
+    # Default to next 30 days if no range specified
+    if start_date:
+        s_date = datetime.strptime(start_date, "%Y-%m-%d").date()
+    else:
+        s_date = get_ist_now().date()
+    
+    if end_date:
+        e_date = datetime.strptime(end_date, "%Y-%m-%d").date()
+    else:
+        e_date = s_date + timedelta(days=30)
+    
+    result = await db.execute(
+        select(VendorAvailability).where(
+            VendorAvailability.vendor_id == vendor.id,
+            VendorAvailability.date >= s_date,
+            VendorAvailability.date <= e_date
+        ).order_by(VendorAvailability.date)
+    )
+    records = result.scalars().all()
+    
+    return [
+        VendorAvailabilityResponse(
+            id=r.id,
+            vendor_id=r.vendor_id,
+            date=r.date,
+            lunch_available=r.lunch_available,
+            dinner_available=r.dinner_available,
+            created_at=r.created_at,
+            updated_at=r.updated_at
+        )
+        for r in records
+    ]
+
+
+@router.delete("/availability/{date_str}")
+async def reset_availability(
+    date_str: str,
+    vendor: Vendor = Depends(get_current_vendor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Reset availability for a date (make fully available).
+    
+    This deletes the availability record, meaning the vendor
+    will be available for both lunch and dinner on that date.
+    """
+    try:
+        target_date = datetime.strptime(date_str, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid date format. Use YYYY-MM-DD"
+        )
+    
+    # Validate date is not in the past
+    from ..utils.timezone import get_ist_now
+    today = get_ist_now().date()
+    if target_date < today:
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot modify availability for past dates"
+        )
+    
+    # Find and delete the record
+    result = await db.execute(
+        select(VendorAvailability).where(
+            VendorAvailability.vendor_id == vendor.id,
+            VendorAvailability.date == target_date
+        )
+    )
+    record = result.scalar_one_or_none()
+    
+    if not record:
+        # No record means already available - that's fine
+        return {"message": f"Availability reset for {date_str} (was already available)"}
+    
+    await db.delete(record)
+    await db.commit()
+    
+    return {"message": f"Availability reset for {date_str}. You are now available for both meals."}

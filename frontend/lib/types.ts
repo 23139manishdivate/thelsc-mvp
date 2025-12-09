@@ -45,11 +45,14 @@ export interface OrderItem {
     menu_item?: MenuItem;
 }
 
+// Order status types - extended to support distinct cancellation types
+export type OrderStatus = 'pending' | 'accepted' | 'delivered' | 'cancelled_by_customer' | 'cancelled_by_vendor';
+
 export interface Order {
     id: string;
     customer_id: string;
     vendor_id: string;
-    status: 'pending' | 'accepted' | 'delivered' | 'cancelled';
+    status: OrderStatus;
     total_amount: number;
     order_date: string;
     meal_type: 'lunch' | 'dinner';
@@ -57,6 +60,10 @@ export interface Order {
     vendor?: Vendor;
     customer_name?: string;
     customer_address?: string;
+    // Cancellation tracking
+    cancellation_reason?: string;
+    cancelled_by?: string;
+    cancelled_at?: string;
 }
 
 // API Request/Response Types
@@ -145,7 +152,8 @@ export interface PlaceOrderRequest {
 }
 
 export interface UpdateOrderStatusRequest {
-    status: 'pending' | 'accepted' | 'delivered' | 'cancelled';
+    status: OrderStatus;
+    cancellation_reason?: string; // Required when status is 'cancelled_by_vendor'
 }
 
 export interface VendorBillingGroup {
@@ -244,5 +252,116 @@ export interface MenuMatrixItem {
     quantity_sold: number;
     total_revenue: number;
     quadrant: string;
+}
+
+// ==================== NOTIFICATION TYPES ====================
+
+// Notification type enum matching backend
+export type NotificationType =
+    // Order Lifecycle - Customer Recipients
+    | 'order_accepted'
+    | 'order_delivered'
+    | 'order_cancelled_by_vendor'
+    // Order Lifecycle - Vendor Recipients
+    | 'new_order'
+    | 'order_cancelled_by_customer'
+    // Availability - Customer Recipients
+    | 'vendor_unavailable_lunch'
+    | 'vendor_unavailable_dinner'
+    | 'vendor_unavailable_full_day'
+    // System
+    | 'system_announcement'
+    | 'welcome'
+    // Legacy
+    | 'order_update'
+    | 'system';
+
+// Critical notification types that cannot be opted out
+export const CRITICAL_NOTIFICATION_TYPES: NotificationType[] = [
+    'order_cancelled_by_vendor',
+    'new_order',
+    'vendor_unavailable_lunch',
+    'vendor_unavailable_dinner',
+    'vendor_unavailable_full_day',
+];
+
+export interface Notification {
+    id: string;
+    type: NotificationType;
+    title?: string;
+    message: string;
+    data?: Record<string, unknown>;
+    is_read: boolean;
+    is_critical: boolean;
+    created_at: string;
+    read_at?: string;
+}
+
+export interface NotificationListResponse {
+    notifications: Notification[];
+    total: number;
+    unread_count: number;
+}
+
+export interface UnreadCountResponse {
+    count: number;
+}
+
+// Notification Preferences
+export interface NotificationChannelPreference {
+    push: boolean;
+    in_app: boolean;
+}
+
+export interface NotificationPreferences {
+    push_enabled: boolean;
+    in_app_enabled: boolean;
+    preferences?: Record<NotificationType, NotificationChannelPreference>;
+}
+
+export interface NotificationPreferencesUpdate {
+    push_enabled?: boolean;
+    in_app_enabled?: boolean;
+    preferences?: Record<string, NotificationChannelPreference>;
+}
+
+// ==================== VENDOR AVAILABILITY TYPES ====================
+
+export interface MealAvailability {
+    lunch: boolean;
+    dinner: boolean;
+}
+
+export interface VendorAvailabilityDisplay {
+    today: MealAvailability;
+    tomorrow: MealAvailability;
+}
+
+export interface VendorAvailabilityCreate {
+    date: string; // ISO date string
+    lunch_available: boolean;
+    dinner_available: boolean;
+}
+
+export interface VendorAvailabilityResponse {
+    id: string;
+    vendor_id: string;
+    date: string;
+    lunch_available: boolean;
+    dinner_available: boolean;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface AvailabilityChangeResponse {
+    availability: VendorAvailabilityResponse;
+    affected_order_count: number;
+    affected_order_ids: string[];
+    notifications_sent: number;
+}
+
+// Extended vendor discovery with availability
+export interface VendorWithAvailability extends Vendor {
+    availability: VendorAvailabilityDisplay;
 }
 

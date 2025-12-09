@@ -9,3 +9,4 @@ pyjwt
 aiosqlite
 passlib[bcrypt]
 resend
+pywebpush
