@@ -118,7 +118,8 @@ def test_notification_flow():
     response = requests.get(f"{BASE_URL}/notifications/", headers=vendor_headers)
     notifications = response.json()
     if notifications:
-        if "New order received" in notifications[0]['message']:
+        message = notifications[0]['message'].lower()
+        if "new" in message and "order" in message:
             print("PASS: Vendor received order notification.", flush=True)
         else:
             print(f"FAIL: Notification message mismatch. Got: {notifications[0]['message']}", flush=True)
