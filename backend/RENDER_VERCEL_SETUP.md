@@ -58,6 +58,40 @@ ALLOWED_ORIGINS=https://your-frontend-domain.vercel.app
 
 *(Replace with your actual Vercel frontend URL)*
 
+### Push Notifications - VAPID Keys
+
+**IMPORTANT**: Push notifications require VAPID keys to be configured. Generate them first:
+
+1. **Generate VAPID Keys** (run locally):
+   ```bash
+   cd backend
+   python3 generate_vapid_keys.py
+   ```
+
+2. **Copy the generated keys** and add them to Render:
+
+```env
+VAPID_PRIVATE_KEY=-----BEGIN PRIVATE KEY-----
+your-private-key-here
+-----END PRIVATE KEY-----
+```
+
+**Note**: For multi-line private key in Render:
+- Click "Add Environment Variable"
+- Key: `VAPID_PRIVATE_KEY`
+- Value: Paste the entire private key including `-----BEGIN PRIVATE KEY-----` and `-----END PRIVATE KEY-----`
+- Render will handle the newlines correctly
+
+```env
+VAPID_PUBLIC_KEY=your-vapid-public-key-here
+```
+
+```env
+VAPID_CLAIMS_EMAIL=mailto:support@thelsc.in
+```
+
+*(This is just an identifier for VAPID protocol - not for receiving emails)*
+
 6. **After adding all variables, click "Save Changes"**
 7. **Render will automatically restart your service** with the new environment variables
 
@@ -139,7 +173,7 @@ This ensures the new environment variables are loaded.
 
 ## Step 5: Frontend Environment Variables (Vercel)
 
-The frontend might need the API URL. Check if you have:
+The frontend needs the API URL and VAPID public key:
 
 1. Go to **Vercel Dashboard**: <https://vercel.com/dashboard>
 2. Select your **Frontend Project**
@@ -150,7 +184,15 @@ The frontend might need the API URL. Check if you have:
 NEXT_PUBLIC_API_URL=https://your-backend.onrender.com
 ```
 
-If not, add it and redeploy.
+5. **Add VAPID Public Key** (same public key from backend):
+
+```env
+NEXT_PUBLIC_VAPID_PUBLIC_KEY=your-vapid-public-key-here
+```
+
+**Important**: Use the **same public key** that you set as `VAPID_PUBLIC_KEY` in Render backend.
+
+6. **Redeploy** your frontend after adding the environment variable
 
 ---
 
@@ -212,10 +254,17 @@ If not, add it and redeploy.
 - [ ] Added `RESEND_FROM_EMAIL` in Render (with verified domain email)
 - [ ] Added `FRONTEND_URL` in Render (your Vercel URL)
 - [ ] Verified `DATABASE_URL` in Render (Supabase connection string)
+- [ ] Generated VAPID keys using `python3 generate_vapid_keys.py`
+- [ ] Added `VAPID_PRIVATE_KEY` in Render (full PEM format)
+- [ ] Added `VAPID_PUBLIC_KEY` in Render
+- [ ] Added `VAPID_CLAIMS_EMAIL` in Render
+- [ ] Added `NEXT_PUBLIC_VAPID_PUBLIC_KEY` in Vercel (same as backend public key)
 - [ ] Verified `password_reset_tokens` table exists in Supabase
 - [ ] Restarted/Redeployed backend service in Render
 - [ ] Verified `NEXT_PUBLIC_API_URL` in Vercel (points to Render backend)
+- [ ] Redeployed frontend after adding VAPID key
 - [ ] Tested the forgot password flow
+- [ ] Tested push notification subscription in frontend
 - [ ] Checked Render logs for errors
 - [ ] Checked Resend dashboard for email delivery
 
