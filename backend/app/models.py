@@ -222,7 +222,8 @@ class VendorAvailability(Base):
     
     __table_args__ = (
         UniqueConstraint('vendor_id', 'date', name='uix_vendor_date'),
-        Index('ix_vendor_availability_date', 'vendor_id', 'date'),
+        # Custom index name to avoid clashing with the auto-created column index
+        Index('ix_vendor_availability_vendor_date', 'vendor_id', 'date'),
     )
 
 
