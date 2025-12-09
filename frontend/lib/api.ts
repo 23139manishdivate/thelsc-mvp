@@ -55,22 +55,28 @@ const getApiUrl = (): string => {
     return 'http://127.0.0.1:8000';
 };
 
+// Export for debugging - but don't use directly for requests
 export const API_URL = getApiUrl();
 
-// Create axios instance
+// Create axios instance WITHOUT baseURL - we'll set it dynamically
 const apiClient: AxiosInstance = axios.create({
-    baseURL: API_URL,
     headers: {
         'Content-Type': 'application/json',
     },
 });
 
-// Request interceptor to add JWT token
+// Request interceptor to dynamically set baseURL and add JWT token
 apiClient.interceptors.request.use(
     (config) => {
-        const token = localStorage.getItem('access_token');
-        if (token) {
-            config.headers.Authorization = `Bearer ${token}`;
+        // Dynamically compute API URL on each request (important for mobile/network access)
+        config.baseURL = getApiUrl();
+        
+        // Add auth token if available
+        if (typeof window !== 'undefined') {
+            const token = localStorage.getItem('access_token');
+            if (token) {
+                config.headers.Authorization = `Bearer ${token}`;
+            }
         }
         return config;
     },
