@@ -476,7 +476,6 @@ async def place_order(
     await notification_service.notify_new_order(order, vendor, user)
     
     await db.commit()
-    await db.refresh(order)
     
     # Format response
     order_items = []
