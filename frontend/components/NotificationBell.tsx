@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
 import { Bell, CheckCheck, AlertTriangle } from 'lucide-react'
 import Button from '@/components/ui/button'
 import {
@@ -12,7 +13,8 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useNotifications } from '@/contexts/NotificationContext'
-import type { NotificationType } from '@/lib/types'
+import { useAuth } from '@/contexts/AuthContext'
+import type { NotificationType, Notification } from '@/lib/types'
 
 // Critical notification types
 const CRITICAL_TYPES: NotificationType[] = [
@@ -47,7 +49,33 @@ const formatRelativeTime = (dateString: string): string => {
     return date.toLocaleDateString()
 }
 
+// Get navigation path based on notification type and user role
+const getNotificationPath = (notification: Notification, role: string | null): string | null => {
+    const { type, data } = notification
+    
+    // Order-related notifications
+    if (type === 'new_order' || type === 'order_cancelled_by_customer') {
+        // Vendor receives these - go to vendor orders
+        return '/vendor?tab=orders'
+    }
+    
+    if (type === 'order_accepted' || type === 'order_delivered' || type === 'order_cancelled_by_vendor') {
+        // Customer receives these - go to customer orders
+        return '/customer/orders'
+    }
+    
+    // Availability notifications - customer goes to dashboard to see availability
+    if (type === 'vendor_unavailable_lunch' || type === 'vendor_unavailable_dinner' || type === 'vendor_unavailable_full_day') {
+        return '/customer'
+    }
+    
+    // Default: no navigation
+    return null
+}
+
 export function NotificationBell() {
+    const router = useRouter()
+    const { role } = useAuth()
     const {
         notifications,
         unreadCount,
@@ -68,6 +96,21 @@ export function NotificationBell() {
 
     const handleMarkAsRead = async (id: string) => {
         await markAsRead(id)
+    }
+
+    const handleNotificationClick = async (notification: Notification) => {
+        // Mark as read if unread
+        if (!notification.is_read) {
+            await markAsRead(notification.id)
+        }
+        
+        // Get navigation path
+        const path = getNotificationPath(notification, role)
+        
+        if (path) {
+            setIsOpen(false) // Close dropdown
+            router.push(path)
+        }
     }
 
     const handleMarkAllAsRead = async (e: React.MouseEvent) => {
@@ -122,7 +165,7 @@ export function NotificationBell() {
                                 className={`flex flex-col items-start gap-1 p-3 cursor-pointer border-b last:border-b-0 ${
                                     !notification.is_read ? 'bg-muted/50' : ''
                                 }`}
-                                onClick={() => !notification.is_read && handleMarkAsRead(notification.id)}
+                                onClick={() => handleNotificationClick(notification)}
                             >
                                 <div className="flex w-full items-start gap-2">
                                     {getNotificationIcon(notification.type, notification.is_critical)}
