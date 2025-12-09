@@ -14,7 +14,11 @@ export default function OrdersPage() {
     const [filteredOrders, setFilteredOrders] = useState<Order[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [mounted, setMounted] = useState(false);
-    const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+    // Initialize with LOCAL date (not UTC) to match order date comparison
+    const [selectedDate, setSelectedDate] = useState(() => {
+        const now = new Date();
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    });
     const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
     const [showCancelDialog, setShowCancelDialog] = useState(false);
     const [orderToCancel, setOrderToCancel] = useState<Order | null>(null);
@@ -51,15 +55,17 @@ export default function OrdersPage() {
         }
 
         const filtered = allOrders.filter(order => {
-            const orderDate = new Date(order.order_date).toISOString().split('T')[0];
-            return orderDate === selectedDate;
+            // Parse the order date and get local date string (YYYY-MM-DD)
+            const orderDateObj = new Date(order.order_date);
+            const orderDateLocal = `${orderDateObj.getFullYear()}-${String(orderDateObj.getMonth() + 1).padStart(2, '0')}-${String(orderDateObj.getDate()).padStart(2, '0')}`;
+            return orderDateLocal === selectedDate;
         });
         setFilteredOrders(filtered);
     };
 
     const canCancelOrder = (order: Order): boolean => {
         // Cannot cancel if delivered or already cancelled
-        if (order.status === 'delivered' || order.status === 'cancelled') {
+        if (order.status === 'delivered' || order.status === 'cancelled_by_customer' || order.status === 'cancelled_by_vendor') {
             return false;
         }
 
@@ -143,11 +149,15 @@ export default function OrdersPage() {
                     <CardContent className="pt-6">
                         <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
                             <div className="flex items-center gap-2">
+                                <label htmlFor="order-date-filter" className="sr-only">Select date to filter orders</label>
                                 <Calendar className="w-5 h-5 text-[hsl(var(--muted-foreground))] flex-shrink-0" />
                                 <input
+                                    id="order-date-filter"
                                     type="date"
                                     value={selectedDate}
                                     onChange={(e) => setSelectedDate(e.target.value)}
+                                    aria-label="Select date to filter orders"
+                                    title="Select date"
                                     className="flex-1 px-3 py-2 rounded-lg border-2 border-[hsl(var(--border))] focus:border-[hsl(var(--primary))] focus:ring-2 focus:ring-[hsl(var(--primary))] focus:ring-opacity-20 transition-all"
                                 />
                             </div>
