@@ -297,7 +297,59 @@
         "newOrder": "New order received",
         "orderStatusChanged": "Order status updated",
         "orderConfirmed": "Your order has been confirmed",
-        "orderDelivered": "Your order has been delivered"
+        "orderDelivered": "Your order has been delivered",
+        "types": {
+            "order_accepted": {
+                "title": "Order Accepted",
+                "body": "Your {mealType} order from {vendorName} has been accepted"
+            },
+            "order_delivered": {
+                "title": "Order Delivered",
+                "body": "Your {mealType} order from {vendorName} has been delivered"
+            },
+            "order_cancelled_by_vendor": {
+                "title": "Order Cancelled",
+                "body": "{vendorName} cancelled your {mealType} order. Reason: {reason}"
+            },
+            "new_order": {
+                "title": "New Order",
+                "body": "New {mealType} order from {customerName} - ₹{amount}"
+            },
+            "order_cancelled_by_customer": {
+                "title": "Order Cancelled",
+                "body": "{customerName} cancelled their {mealType} order"
+            },
+            "vendor_unavailable_lunch": {
+                "title": "Vendor Unavailable",
+                "body": "{vendorName} is unavailable for lunch on {date}. Your order may be affected."
+            },
+            "vendor_unavailable_dinner": {
+                "title": "Vendor Unavailable",
+                "body": "{vendorName} is unavailable for dinner on {date}. Your order may be affected."
+            },
+            "vendor_unavailable_full_day": {
+                "title": "Vendor Unavailable",
+                "body": "{vendorName} is unavailable on {date}. Your orders may be affected."
+            },
+            "system_announcement": {
+                "title": "Announcement",
+                "body": "{message}"
+            },
+            "welcome": {
+                "title": "Welcome to The LSC!",
+                "body": "Welcome {name}! Start exploring local tiffin vendors and order delicious home-cooked meals."
+            }
+        },
+        "preferences": {
+            "title": "Notification Preferences",
+            "pushEnabled": "Push Notifications",
+            "pushDescription": "Receive push notifications on your device",
+            "inAppEnabled": "In-App Notifications",
+            "inAppDescription": "Show notifications in the app",
+            "perTypeSettings": "Notification Types",
+            "saveSuccess": "Preferences saved successfully",
+            "saveError": "Failed to save preferences"
+        }
     },
     "language": {
         "selectLanguage": "Select Language",

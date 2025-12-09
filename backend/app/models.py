@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Boolean, Integer, ForeignKey, Enum, Text, Numeric, DateTime, JSON
+from sqlalchemy import Column, String, Boolean, Integer, ForeignKey, Enum, Text, Numeric, DateTime, JSON, Date, Index, UniqueConstraint
 from sqlalchemy.orm import relationship
 import uuid
 import datetime
@@ -24,6 +24,58 @@ else:
 
 # Import timezone utility
 from .utils.timezone import get_ist_now
+
+# ==================== ENUMS ====================
+
+# Order status enum - extended to support distinct cancellation types
+ORDER_STATUS_ENUM = Enum(
+    'pending',              # Customer placed order, awaiting vendor response
+    'accepted',             # Vendor accepted the order
+    'delivered',            # Vendor marked as delivered
+    'cancelled_by_customer', # Customer cancelled before cutoff
+    'cancelled_by_vendor',   # Vendor cancelled with reason
+    name='order_status_v2',
+    create_constraint=True,
+    native_enum=False
+)
+
+# Notification types enum - comprehensive for all business events
+NOTIFICATION_TYPE_ENUM = Enum(
+    # Order Lifecycle - Customer Recipients
+    'order_accepted',              # Vendor accepted customer's order
+    'order_delivered',             # Vendor marked order as delivered
+    'order_cancelled_by_vendor',   # Vendor cancelled (includes reason) - CRITICAL
+    
+    # Order Lifecycle - Vendor Recipients
+    'new_order',                   # Customer placed new order - CRITICAL
+    'order_cancelled_by_customer', # Customer cancelled their order
+    
+    # Availability - Customer Recipients
+    'vendor_unavailable_lunch',    # Affects existing lunch order
+    'vendor_unavailable_dinner',   # Affects existing dinner order
+    'vendor_unavailable_full_day', # Affects existing order(s)
+    
+    # System
+    'system_announcement',         # Platform-wide announcements
+    'welcome',                     # New user welcome message
+    
+    # Legacy support
+    'order_update',                # Generic order update (deprecated)
+    'system',                      # Generic system message (deprecated)
+    
+    name='notification_type_v2',
+    create_constraint=True,
+    native_enum=False
+)
+
+# Critical notification types that cannot be opted out
+CRITICAL_NOTIFICATION_TYPES = {
+    'order_cancelled_by_vendor',
+    'new_order',
+    'vendor_unavailable_lunch',
+    'vendor_unavailable_dinner',
+    'vendor_unavailable_full_day',
+}
 
 class User(Base):
     __tablename__ = "users"
@@ -83,13 +135,20 @@ class Order(Base):
     id = Column(UUIDType, primary_key=True, default=uuid_default)
     customer_id = Column(UUIDType, ForeignKey("users.id"), nullable=False)
     vendor_id = Column(UUIDType, ForeignKey("vendors.id"), nullable=False)
-    status = Column(Enum('pending', 'accepted', 'delivered', 'cancelled', name='order_status', create_constraint=True, native_enum=False), default='pending')
+    # Extended status enum with distinct cancellation types
+    status = Column(ORDER_STATUS_ENUM, default='pending')
     total_amount = Column(Numeric(10, 2), nullable=False)
     order_date = Column(DateTime, default=get_ist_now)
     meal_type = Column(Enum('lunch', 'dinner', name='meal_types', create_constraint=True, native_enum=False), nullable=False)
     customer_address = Column(Text, nullable=True)  # Delivery address for the order
+    
+    # Cancellation tracking fields
+    cancellation_reason = Column(Text, nullable=True)  # Required when vendor cancels
+    cancelled_by = Column(UUIDType, ForeignKey("users.id"), nullable=True)  # Who initiated cancellation
+    cancelled_at = Column(DateTime, nullable=True)  # When cancellation occurred
 
     customer = relationship("User", foreign_keys=[customer_id])
+    cancelled_by_user = relationship("User", foreign_keys=[cancelled_by])
     vendor = relationship("Vendor", back_populates="orders")
     items = relationship("OrderItem", back_populates="order")
 
@@ -109,13 +168,27 @@ class Notification(Base):
     __tablename__ = "notifications"
 
     id = Column(UUIDType, primary_key=True, default=uuid_default)
-    user_id = Column(UUIDType, ForeignKey("users.id"), nullable=False)
-    message = Column(String, nullable=False)
+    user_id = Column(UUIDType, ForeignKey("users.id"), nullable=False, index=True)
+    
+    # Enhanced notification fields
+    type = Column(NOTIFICATION_TYPE_ENUM, nullable=False)
+    title = Column(String, nullable=True)  # Localization key or direct title
+    message = Column(String, nullable=False)  # Body text (kept as 'message' for backwards compat)
+    data = Column(JSON, nullable=True)  # Structured payload for context
+    
+    # Status tracking
     is_read = Column(Boolean, default=False)
+    is_critical = Column(Boolean, default=False)  # Cannot be opted out
     created_at = Column(DateTime, default=get_ist_now)
-    type = Column(Enum('order_update', 'system', name='notification_types', create_constraint=True, native_enum=False), nullable=False)
+    read_at = Column(DateTime, nullable=True)
 
     user = relationship("User", back_populates="notifications")
+    
+    # Composite indexes for efficient querying
+    __table_args__ = (
+        Index('ix_notifications_user_created', 'user_id', 'created_at'),
+        Index('ix_notifications_user_unread', 'user_id', 'is_read'),
+    )
 
 class PasswordResetToken(Base):
     __tablename__ = "password_reset_tokens"
@@ -128,6 +201,80 @@ class PasswordResetToken(Base):
     created_at = Column(DateTime, default=get_ist_now)
 
     user = relationship("User")
+
+
+class VendorAvailability(Base):
+    """Tracks vendor availability for specific dates and meal types.
+    
+    If no record exists for a date, vendor is available by default.
+    """
+    __tablename__ = "vendor_availability"
+
+    id = Column(UUIDType, primary_key=True, default=uuid_default)
+    vendor_id = Column(UUIDType, ForeignKey("vendors.id"), nullable=False, index=True)
+    date = Column(Date, nullable=False, index=True)  # The specific date
+    lunch_available = Column(Boolean, default=True)
+    dinner_available = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=get_ist_now)
+    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+
+    vendor = relationship("Vendor", backref="availability_records")
+    
+    __table_args__ = (
+        UniqueConstraint('vendor_id', 'date', name='uix_vendor_date'),
+        # Custom index name to avoid clashing with the auto-created column index
+        Index('ix_vendor_availability_vendor_date', 'vendor_id', 'date'),
+    )
+
+
+class NotificationPreference(Base):
+    """User preferences for notification delivery.
+    
+    Stores per-user and per-notification-type preferences for both
+    push and in-app notification channels.
+    """
+    __tablename__ = "notification_preferences"
+
+    id = Column(UUIDType, primary_key=True, default=uuid_default)
+    user_id = Column(UUIDType, ForeignKey("users.id"), nullable=False, unique=True, index=True)
+    push_enabled = Column(Boolean, default=True)  # Global push toggle
+    in_app_enabled = Column(Boolean, default=True)  # Global in-app toggle
+    preferences = Column(JSON, nullable=True)  # Per-type preferences
+    created_at = Column(DateTime, default=get_ist_now)
+    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+
+    user = relationship("User", backref="notification_preferences")
+    
+    # Example preferences JSON structure:
+    # {
+    #   "order_accepted": { "push": true, "in_app": true },
+    #   "order_delivered": { "push": true, "in_app": true },
+    #   "system_announcement": { "push": false, "in_app": true }
+    # }
+
+
+class PushSubscription(Base):
+    """Stores web push notification subscriptions for users.
+    
+    Each user can have multiple subscriptions (multiple devices/browsers).
+    """
+    __tablename__ = "push_subscriptions"
+
+    id = Column(UUIDType, primary_key=True, default=uuid_default)
+    user_id = Column(UUIDType, ForeignKey("users.id"), nullable=False, index=True)
+    endpoint = Column(Text, nullable=False)
+    p256dh_key = Column(Text, nullable=False)
+    auth_key = Column(Text, nullable=False)
+    user_agent = Column(Text, nullable=True)  # For debugging
+    created_at = Column(DateTime, default=get_ist_now)
+    last_used_at = Column(DateTime, nullable=True)
+
+    user = relationship("User", backref="push_subscriptions")
+    
+    __table_args__ = (
+        UniqueConstraint('user_id', 'endpoint', name='uix_user_endpoint'),
+    )
+
 
 # Add back_populates to User model
 User.notifications = relationship("Notification", back_populates="user", order_by="desc(Notification.created_at)")

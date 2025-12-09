@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import Layout from '@/components/Layout';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import NotificationSettings from '@/components/NotificationSettings';
 import { User, Mail, Phone, Briefcase } from 'lucide-react';
 
 export default function ProfilePage() {
@@ -36,7 +37,7 @@ export default function ProfilePage() {
 
     return (
         <Layout>
-            <div className="max-w-3xl mx-auto">
+            <div className="max-w-3xl mx-auto space-y-6">
                 <div className="mb-8">
                     <h1 className="text-3xl font-bold text-[hsl(var(--foreground))] font-[var(--font-display)]">
                         My Profile
@@ -46,6 +47,7 @@ export default function ProfilePage() {
                     </p>
                 </div>
 
+                {/* Account Information Card */}
                 <Card>
                     <CardHeader>
                         <CardTitle>Account Information</CardTitle>
@@ -107,8 +109,11 @@ export default function ProfilePage() {
                     </CardContent>
                 </Card>
 
+                {/* Notification Settings Card */}
+                <NotificationSettings />
+
                 {/* Future Enhancement Note */}
-                <div className="mt-6 p-4 bg-[hsl(var(--muted))] rounded-lg">
+                <div className="p-4 bg-[hsl(var(--muted))] rounded-lg">
                     <p className="text-sm text-[hsl(var(--muted-foreground))] text-center">
                         Profile editing feature coming soon!
                     </p>

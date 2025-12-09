@@ -3,13 +3,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
 from sqlalchemy.orm import selectinload
 from ..database import get_db
-from ..models import User, Vendor, MenuItem, CustomerProfile, Order, OrderItem
+from ..models import User, Vendor, MenuItem, CustomerProfile, Order, OrderItem, VendorAvailability
 from ..schemas import (
     VendorDiscoveryResponse, SetDefaultVendorRequest,
     MenuItemResponse, OrderCreate, CustomerOrderResponse,
     CustomerBillingResponse, OrderItemResponse, CustomerProfileCreate,
-    VendorLockStatusResponse
+    VendorLockStatusResponse, VendorDiscoveryWithAvailability,
+    MealAvailability, VendorAvailabilityDisplay
 )
+from ..services.notification_service import NotificationService
+from ..utils.timezone import get_ist_now
 from typing import List, Optional
 from uuid import UUID
 from decimal import Decimal
@@ -109,15 +112,19 @@ async def update_profile(
     
     return {"message": "Profile updated successfully"}
 
-@router.get("/vendors", response_model=List[VendorDiscoveryResponse])
+@router.get("/vendors", response_model=List[VendorDiscoveryWithAvailability])
 async def discover_vendors(
     area: Optional[str] = None,
     db: AsyncSession = Depends(get_db)
 ):
     """
-    Discovery feed: Get list of vendors.
+    Discovery feed: Get list of vendors with availability info.
     If area is provided, filter by service_areas.
+    
+    Returns availability for today and tomorrow for each vendor.
     """
+    from datetime import timedelta
+    
     query = select(Vendor).where(Vendor.is_active == True)
     
     if area:
@@ -127,7 +134,67 @@ async def discover_vendors(
     result = await db.execute(query)
     vendors = result.scalars().all()
     
-    return vendors
+    if not vendors:
+        return []
+    
+    # Get today and tomorrow dates
+    today = get_ist_now().date()
+    tomorrow = today + timedelta(days=1)
+    
+    # Fetch availability records for all vendors for today and tomorrow
+    vendor_ids = [v.id for v in vendors]
+    
+    availability_result = await db.execute(
+        select(VendorAvailability).where(
+            VendorAvailability.vendor_id.in_(vendor_ids),
+            VendorAvailability.date.in_([today, tomorrow])
+        )
+    )
+    availability_records = availability_result.scalars().all()
+    
+    # Build lookup: vendor_id -> date -> availability
+    availability_map = {}
+    for record in availability_records:
+        vendor_id = str(record.vendor_id)
+        if vendor_id not in availability_map:
+            availability_map[vendor_id] = {}
+        availability_map[vendor_id][record.date] = record
+    
+    # Build response with availability info
+    response = []
+    for vendor in vendors:
+        vendor_id = str(vendor.id)
+        vendor_availability = availability_map.get(vendor_id, {})
+        
+        # Get today's availability (default: available)
+        today_record = vendor_availability.get(today)
+        today_availability = MealAvailability(
+            lunch=today_record.lunch_available if today_record else True,
+            dinner=today_record.dinner_available if today_record else True
+        )
+        
+        # Get tomorrow's availability (default: available)
+        tomorrow_record = vendor_availability.get(tomorrow)
+        tomorrow_availability = MealAvailability(
+            lunch=tomorrow_record.lunch_available if tomorrow_record else True,
+            dinner=tomorrow_record.dinner_available if tomorrow_record else True
+        )
+        
+        response.append(VendorDiscoveryWithAvailability(
+            id=vendor.id,
+            business_name=vendor.business_name,
+            address=vendor.address,
+            service_areas=vendor.service_areas or [],
+            is_active=vendor.is_active,
+            lunch_cutoff_time=vendor.lunch_cutoff_time,
+            dinner_cutoff_time=vendor.dinner_cutoff_time,
+            availability=VendorAvailabilityDisplay(
+                today=today_availability,
+                tomorrow=tomorrow_availability
+            )
+        ))
+    
+    return response
 
 @router.post("/set-default")
 async def set_default_vendor(
@@ -271,6 +338,31 @@ async def place_order(
     if order_data.meal_type not in ['lunch', 'dinner']:
         raise HTTPException(status_code=400, detail="meal_type must be 'lunch' or 'dinner'")
     
+    # Check vendor availability for today's date and requested meal type
+    from ..utils.timezone import get_ist_now
+    today = get_ist_now().date()
+    
+    availability_result = await db.execute(
+        select(VendorAvailability).where(
+            VendorAvailability.vendor_id == vendor_id_str,
+            VendorAvailability.date == today
+        )
+    )
+    availability = availability_result.scalar_one_or_none()
+    
+    # If availability record exists, check if the meal type is available
+    if availability:
+        if order_data.meal_type == 'lunch' and not availability.lunch_available:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{vendor.business_name} is not accepting lunch orders today. Please try again another day or contact the vendor."
+            )
+        if order_data.meal_type == 'dinner' and not availability.dinner_available:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{vendor.business_name} is not accepting dinner orders today. Please try again another day or contact the vendor."
+            )
+    
     # Validate cutoff time for the meal type
     cutoff_time_str = None
     if order_data.meal_type == 'lunch':
@@ -371,15 +463,19 @@ async def place_order(
         )
         db.add(order_item)
     
-    await db.commit()
-    await db.refresh(order)
-    
-    # Fetch order with items
+    # Fetch order with items before commit for notification
+    await db.flush()
     result = await db.execute(
         select(Order).where(Order.id == order.id)
         .options(selectinload(Order.items).selectinload(OrderItem.menu_item))
     )
     order = result.scalar_one()
+    
+    # Notify vendor of new order
+    notification_service = NotificationService(db)
+    await notification_service.notify_new_order(order, vendor, user)
+    
+    await db.commit()
     
     # Format response
     order_items = []
@@ -451,7 +547,11 @@ async def cancel_order(
     current: dict = Depends(get_current_customer),
     db: AsyncSession = Depends(get_db)
 ):
-    """Cancel an order if before cutoff time and not delivered."""
+    """Cancel an order if before cutoff time and not delivered.
+    
+    Customer can only cancel orders with status 'pending' or 'accepted'
+    and only before the vendor's cutoff time for the meal type.
+    """
     user = current["user"]
     order_id_str = str(order_id)
     
@@ -474,7 +574,7 @@ async def cancel_order(
     if order.status == 'delivered':
         raise HTTPException(status_code=400, detail="Cannot cancel delivered order")
     
-    if order.status == 'cancelled':
+    if order.status in ('cancelled', 'cancelled_by_customer', 'cancelled_by_vendor'):
         raise HTTPException(status_code=400, detail="Order is already cancelled")
     
     # Get vendor's cutoff time based on meal type
@@ -490,8 +590,7 @@ async def cancel_order(
     
     # If no cutoff time is set, allow cancellation
     if cutoff_time_str:
-        from datetime import datetime, time
-        from ..utils.timezone import get_ist_now
+        from datetime import time
         
         # Parse cutoff time (format: "HH:MM")
         try:
@@ -511,8 +610,15 @@ async def cancel_order(
                 detail=f"Cannot cancel order after {cutoff_time_str}. Cutoff time has passed."
             )
     
-    # Update order status to cancelled
-    order.status = 'cancelled'
+    # Update order status to cancelled_by_customer
+    order.status = 'cancelled_by_customer'
+    order.cancelled_by = user.id
+    order.cancelled_at = get_ist_now()
+    
+    # Notify vendor of cancellation
+    notification_service = NotificationService(db)
+    await notification_service.notify_order_cancelled_by_customer(order, user, vendor)
+    
     await db.commit()
     await db.refresh(order)
     

@@ -8,6 +8,7 @@ import { ChefHat, ClipboardList, DollarSign } from 'lucide-react';
 import KitchenProfile from './components/KitchenProfile';
 import OrderList from './components/OrderList';
 import Analytics from './components/Analytics';
+import Billing from './components/Billing';
 import Layout from '@/components/Layout';
 import { useTranslations } from 'next-intl';
 

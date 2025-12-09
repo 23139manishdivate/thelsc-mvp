@@ -100,45 +100,93 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// Push notification handler (scaffolding - requires VAPID keys)
-// TODO: Configure VAPID keys and implement push notification logic
+// Push notification handler
 self.addEventListener('push', (event) => {
   console.log('[SW] Push notification received');
   
-  // TODO: Parse push payload and show notification
-  // Example structure:
-  // const data = event.data ? event.data.json() : {};
-  // const title = data.title || 'The LSC';
-  // const options = {
-  //   body: data.body || 'You have a new notification',
-  //   icon: '/icons/icon-192.png',
-  //   badge: '/icons/icon-192.png',
-  //   data: data.url || '/',
-  // };
-  // event.waitUntil(self.registration.showNotification(title, options));
+  let data = {};
+  
+  if (event.data) {
+    try {
+      data = event.data.json();
+    } catch (e) {
+      console.error('[SW] Failed to parse push data:', e);
+      data = { body: event.data.text() };
+    }
+  }
+  
+  const title = data.title || 'The LSC';
+  const options = {
+    body: data.body || data.message || 'You have a new notification',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    vibrate: [100, 50, 100],
+    tag: data.tag || 'default',
+    renotify: true,
+    requireInteraction: data.is_critical || false,
+    data: {
+      url: data.url || '/',
+      notificationId: data.notification_id,
+      type: data.type,
+    },
+    actions: data.actions || [],
+  };
+  
+  event.waitUntil(self.registration.showNotification(title, options));
 });
 
-// Notification click handler (scaffolding)
-// TODO: Implement navigation logic based on notification data
+// Notification click handler
 self.addEventListener('notificationclick', (event) => {
   console.log('[SW] Notification clicked');
   event.notification.close();
   
-  // TODO: Open or focus the app based on notification data
-  // Example:
-  // const urlToOpen = event.notification.data || '/';
-  // event.waitUntil(
-  //   clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-  //     for (const client of clientList) {
-  //       if (client.url === urlToOpen && 'focus' in client) {
-  //         return client.focus();
-  //       }
-  //     }
-  //     if (clients.openWindow) {
-  //       return clients.openWindow(urlToOpen);
-  //     }
-  //   })
-  // );
+  const data = event.notification.data || {};
+  let urlToOpen = data.url || '/';
+  
+  // Route to appropriate page based on notification type
+  if (data.type) {
+    switch (data.type) {
+      case 'new_order':
+      case 'order_cancelled_by_customer':
+        urlToOpen = '/vendor';
+        break;
+      case 'order_accepted':
+      case 'order_delivered':
+      case 'order_cancelled_by_vendor':
+        urlToOpen = '/customer/orders';
+        break;
+      case 'vendor_unavailable_lunch':
+      case 'vendor_unavailable_dinner':
+      case 'vendor_unavailable_full_day':
+        urlToOpen = '/customer/orders';
+        break;
+      default:
+        urlToOpen = '/';
+    }
+  }
+  
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      // Check if there's already a window open
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.focus();
+          // Navigate to the URL if different
+          client.navigate(urlToOpen);
+          return;
+        }
+      }
+      // Open new window if none exists
+      if (clients.openWindow) {
+        return clients.openWindow(urlToOpen);
+      }
+    })
+  );
+});
+
+// Handle notification close
+self.addEventListener('notificationclose', (event) => {
+  console.log('[SW] Notification closed');
 });
 
 

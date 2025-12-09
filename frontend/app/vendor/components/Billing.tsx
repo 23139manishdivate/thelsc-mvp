@@ -51,7 +51,7 @@ export default function Billing() {
     };
 
     const calculateStats = (ordersData: Order[]) => {
-        const validOrders = ordersData.filter(o => o.status !== 'cancelled');
+        const validOrders = ordersData.filter(o => o.status !== "cancelled" as Order["status"]);
         const totalRevenue = validOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
         const totalOrders = validOrders.length;
         const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
