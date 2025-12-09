@@ -1,3 +1,26 @@
+# IMPORTANT: Load environment variables FIRST, before any other imports
+# that might need them (like routers that read VAPID keys)
+from dotenv import load_dotenv
+from pathlib import Path
+
+# Load environment variables from .env file
+# Try multiple paths to find .env file
+backend_dir = Path(__file__).parent.parent
+env_paths = [
+    backend_dir / '.env',  # Relative to app directory
+    Path.cwd() / '.env',   # Current working directory
+    Path.cwd() / 'backend' / '.env',  # If running from project root
+]
+
+for env_path in env_paths:
+    if env_path.exists():
+        load_dotenv(dotenv_path=env_path, override=True)
+        break
+else:
+    # Fallback: try loading from current directory
+    load_dotenv(override=True)
+
+# Now import everything else
 from fastapi import FastAPI, Depends
 from fastapi.responses import JSONResponse
 import os
@@ -30,10 +53,14 @@ allowed_origins = [origin.strip() for origin in allowed_origins_str.split(",")]
 # You can add your specific Vercel domain if needed
 cors_origins = allowed_origins
 
+# In development mode, allow all origins for easier testing (mobile, etc.)
+if not IS_PRODUCTION:
+    cors_origins = ["*"]
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
-    allow_credentials=True,
+    allow_credentials=True if IS_PRODUCTION else False,  # credentials require specific origins
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["*"]
