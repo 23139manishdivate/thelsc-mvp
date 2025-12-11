@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import api from '@/lib/api';
-import type { Order } from '@/lib/types';
+import type { Order, OrderStatus } from '@/lib/types';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import Button from '@/components/ui/button';
 import Badge, { getOrderStatusBadge } from '@/components/ui/badge';
@@ -44,7 +44,7 @@ export default function OrderList() {
         }
     };
 
-    const handleStatusUpdate = async (orderId: string, newStatus: 'accepted' | 'delivered' | 'cancelled') => {
+    const handleStatusUpdate = async (orderId: string, newStatus: OrderStatus) => {
         setUpdatingOrderId(orderId);
         try {
             await api.vendor.updateOrderStatus(orderId, { status: newStatus });
@@ -65,7 +65,8 @@ export default function OrderList() {
                 return 'text-blue-600';
             case 'delivered':
                 return 'text-green-600';
-            case 'cancelled':
+            case 'cancelled_by_customer':
+            case 'cancelled_by_vendor':
                 return 'text-red-600';
             default:
                 return 'text-gray-600';
@@ -180,12 +181,12 @@ export default function OrderList() {
                                             <td className="py-3 px-4">
                                                 {updatingOrderId === order.id ? (
                                                     <div className="w-5 h-5 border-2 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin" />
-                                                ) : order.status === 'cancelled' ? (
+                                                ) : order.status === 'cancelled_by_customer' || order.status === 'cancelled_by_vendor' ? (
                                                     <div className="flex items-center gap-2">
                                                         <Badge variant="error" className="text-xs">
-                                                            CANCELLED
+                                                            {order.status === 'cancelled_by_customer' ? 'CANCELLED BY CUSTOMER' : 'CANCELLED BY VENDOR'}
                                                         </Badge>
-                                                        <div className="flex items-center gap-1 text-xs text-red-600 dark:text-red-400" title="Cancelled by customer">
+                                                        <div className="flex items-center gap-1 text-xs text-red-600 dark:text-red-400" title={order.status === 'cancelled_by_customer' ? 'Cancelled by customer' : 'Cancelled by vendor'}>
                                                             <UserX className="w-4 h-4" />
                                                         </div>
                                                     </div>
@@ -218,7 +219,7 @@ export default function OrderList() {
                                                         <Button
                                                             size="sm"
                                                             variant="outline"
-                                                            onClick={() => handleStatusUpdate(order.id, 'cancelled')}
+                                                            onClick={() => handleStatusUpdate(order.id, 'cancelled_by_vendor')}
                                                             disabled={updatingOrderId === order.id}
                                                             className="p-2"
                                                             title="Cancel"
