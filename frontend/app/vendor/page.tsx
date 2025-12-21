@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import Tabs from '@/components/ui/custom-tabs';
 import { ChefHat, ClipboardList, DollarSign } from 'lucide-react';
@@ -16,6 +16,16 @@ export default function VendorDashboard() {
     const t = useTranslations();
     const { isAuthenticated, role, isLoading } = useAuth();
     const router = useRouter();
+    const searchParams = useSearchParams();
+    
+    // Initialize activeTab from URL or default to 'kitchen'
+    const getInitialTab = () => {
+        const tabParam = searchParams.get('tab');
+        const validTabs = ['kitchen', 'orders', 'billing'];
+        return (tabParam && validTabs.includes(tabParam)) ? tabParam : 'kitchen';
+    };
+    
+    const [activeTab, setActiveTab] = useState<string>(getInitialTab);
 
     useEffect(() => {
         // Only check authentication after loading is complete
@@ -25,6 +35,27 @@ export default function VendorDashboard() {
             }
         }
     }, [isAuthenticated, role, isLoading, router]);
+
+    // Read tab from URL query parameter and sync when URL changes
+    useEffect(() => {
+        const tabParam = searchParams.get('tab');
+        const validTabs = ['kitchen', 'orders', 'billing'];
+        const newTab = (tabParam && validTabs.includes(tabParam)) ? tabParam : 'kitchen';
+        
+        // Only update if different to avoid unnecessary re-renders
+        if (newTab !== activeTab) {
+            setActiveTab(newTab);
+        }
+    }, [searchParams]); // Removed activeTab from dependencies to avoid loop
+
+    // Handle tab change and update URL
+    const handleTabChange = (tabId: string) => {
+        setActiveTab(tabId);
+        // Update URL without causing a full page reload
+        const url = new URL(window.location.href);
+        url.searchParams.set('tab', tabId);
+        router.push(url.pathname + url.search, { scroll: false });
+    };
 
     // Show loading state while authentication is being verified
     if (isLoading) {
@@ -73,12 +104,16 @@ export default function VendorDashboard() {
                     </p>
                 </div>
 
-                <Tabs tabs={tabs}>
-                    {(activeTab) => (
+                <Tabs 
+                    tabs={tabs} 
+                    defaultTab={activeTab}
+                    onChange={handleTabChange}
+                >
+                    {(currentTab) => (
                         <>
-                            {activeTab === 'kitchen' && <KitchenProfile />}
-                            {activeTab === 'orders' && <OrderList />}
-                            {activeTab === 'billing' && <Analytics />}
+                            {currentTab === 'kitchen' && <KitchenProfile />}
+                            {currentTab === 'orders' && <OrderList />}
+                            {currentTab === 'billing' && <Analytics />}
                         </>
                     )}
                 </Tabs>
