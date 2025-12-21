@@ -2,7 +2,17 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { Bell, CheckCheck, AlertTriangle } from 'lucide-react'
+import { 
+    Bell, 
+    CheckCheck, 
+    AlertTriangle, 
+    CheckCircle2, 
+    Package, 
+    XCircle, 
+    Clock,
+    ShoppingBag,
+    Ban
+} from 'lucide-react'
 import Button from '@/components/ui/button'
 import {
     DropdownMenu,
@@ -27,10 +37,32 @@ const CRITICAL_TYPES: NotificationType[] = [
 
 // Get icon based on notification type
 const getNotificationIcon = (type: NotificationType, isCritical: boolean) => {
+    const iconClass = "h-5 w-5 shrink-0"
+    
+    // Critical notifications
     if (isCritical || CRITICAL_TYPES.includes(type)) {
-        return <AlertTriangle className="h-4 w-4 text-orange-500 shrink-0" />
+        if (type === 'order_cancelled_by_vendor' || type === 'order_cancelled_by_customer') {
+            return <XCircle className={`${iconClass} text-red-500`} />
+        }
+        if (type === 'vendor_unavailable_lunch' || type === 'vendor_unavailable_dinner' || type === 'vendor_unavailable_full_day') {
+            return <Ban className={`${iconClass} text-orange-500`} />
+        }
+        return <AlertTriangle className={`${iconClass} text-orange-500`} />
     }
-    return null
+    
+    // Regular notifications
+    switch (type) {
+        case 'order_accepted':
+            return <CheckCircle2 className={`${iconClass} text-green-500`} />
+        case 'order_delivered':
+            return <Package className={`${iconClass} text-blue-500`} />
+        case 'new_order':
+            return <ShoppingBag className={`${iconClass} text-[hsl(var(--primary))]`} />
+        case 'order_update':
+            return <Clock className={`${iconClass} text-[hsl(var(--primary))]`} />
+        default:
+            return <Bell className={`${iconClass}`} />
+    }
 }
 
 // Format relative time
@@ -109,7 +141,19 @@ export function NotificationBell() {
         
         if (path) {
             setIsOpen(false) // Close dropdown
-            router.push(path)
+            
+            // Use replace if we're navigating to the same base route (e.g., /vendor to /vendor?tab=orders)
+            // This ensures the URL updates and triggers the tab change
+            const currentPath = window.location.pathname;
+            const targetPath = path.split('?')[0];
+            
+            if (currentPath === targetPath) {
+                // Same route, use replace to update query params
+                router.replace(path);
+            } else {
+                // Different route, use push
+                router.push(path);
+            }
         }
     }
 
@@ -133,65 +177,108 @@ export function NotificationBell() {
                     </Button>
                 </div>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-80">
-                <div className="flex items-center justify-between px-2">
-                    <DropdownMenuLabel>Notifications</DropdownMenuLabel>
+            <DropdownMenuContent 
+                align="end" 
+                className="w-96 bg-[hsl(var(--card))] border-2 border-[hsl(var(--border))] shadow-xl p-0"
+            >
+                {/* Header */}
+                <div className="flex items-center justify-between px-4 py-3 border-b border-[hsl(var(--border))] bg-[hsl(var(--muted))]/30">
+                    <DropdownMenuLabel className="text-base font-semibold text-[hsl(var(--foreground))] px-0">
+                        Notifications
+                        {unreadCount > 0 && (
+                            <span className="ml-2 px-2 py-0.5 text-xs font-bold rounded-full bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]">
+                                {unreadCount}
+                            </span>
+                        )}
+                    </DropdownMenuLabel>
                     {unreadCount > 0 && (
                         <Button
                             variant="ghost"
                             size="sm"
-                            className="h-7 text-xs text-muted-foreground hover:text-foreground"
+                            className="h-7 text-xs font-medium text-[hsl(var(--foreground))] hover:bg-[hsl(var(--primary))]/10 hover:text-[hsl(var(--primary))]"
                             onClick={handleMarkAllAsRead}
                         >
-                            <CheckCheck className="h-3.5 w-3.5 mr-1" />
+                            <CheckCheck className="h-3.5 w-3.5 mr-1.5" />
                             Mark all read
                         </Button>
                     )}
                 </div>
-                <DropdownMenuSeparator />
-                <div className="max-h-[350px] overflow-y-auto">
+                
+                {/* Notifications List */}
+                <div className="max-h-[400px] overflow-y-auto">
                     {isLoading && notifications.length === 0 ? (
-                        <div className="p-4 text-center text-sm text-muted-foreground">
-                            Loading...
+                        <div className="p-8 text-center">
+                            <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-[hsl(var(--primary))] border-t-transparent mb-2"></div>
+                            <p className="text-sm font-medium text-[hsl(var(--muted-foreground))]">Loading notifications...</p>
                         </div>
                     ) : notifications.length === 0 ? (
-                        <div className="p-4 text-center text-sm text-muted-foreground">
-                            No notifications
+                        <div className="p-8 text-center">
+                            <Bell className="h-10 w-10 mx-auto mb-3 text-[hsl(var(--muted-foreground))]" />
+                            <p className="text-sm font-medium text-[hsl(var(--foreground))]">No notifications</p>
+                            <p className="text-xs text-[hsl(var(--muted-foreground))] mt-1">You're all caught up!</p>
                         </div>
                     ) : (
-                        notifications.map((notification) => (
-                            <DropdownMenuItem
-                                key={notification.id}
-                                className={`flex flex-col items-start gap-1 p-3 cursor-pointer border-b last:border-b-0 ${
-                                    !notification.is_read ? 'bg-muted/50' : ''
-                                }`}
-                                onClick={() => handleNotificationClick(notification)}
-                            >
-                                <div className="flex w-full items-start gap-2">
-                                    {getNotificationIcon(notification.type, notification.is_critical)}
-                                    <div className="flex-1 min-w-0">
-                                        {notification.title && (
-                                            <p className={`text-sm font-medium truncate ${
-                                                !notification.is_read ? 'text-foreground' : 'text-muted-foreground'
+                        <div className="divide-y divide-[hsl(var(--border))]">
+                            {notifications.map((notification) => (
+                                <div
+                                    key={notification.id}
+                                    className={`group relative px-4 py-3 cursor-pointer transition-all duration-200 ${
+                                        !notification.is_read 
+                                            ? 'bg-[hsl(var(--primary))]/5 hover:bg-[hsl(var(--primary))]/10 border-l-4 border-l-[hsl(var(--primary))]' 
+                                            : 'hover:bg-[hsl(var(--muted))]/30'
+                                    }`}
+                                    onClick={() => handleNotificationClick(notification)}
+                                >
+                                    <div className="flex items-start gap-3">
+                                        {/* Icon */}
+                                        <div className="flex-shrink-0 mt-0.5">
+                                            {getNotificationIcon(notification.type, notification.is_critical)}
+                                        </div>
+                                        
+                                        {/* Content */}
+                                        <div className="flex-1 min-w-0">
+                                            {notification.title && (
+                                                <p className={`text-sm font-semibold mb-1 ${
+                                                    !notification.is_read 
+                                                        ? 'text-[hsl(var(--foreground))]' 
+                                                        : 'text-[hsl(var(--foreground))]/80'
+                                                }`}>
+                                                    {notification.title}
+                                                </p>
+                                            )}
+                                            <p className={`text-sm leading-relaxed ${
+                                                !notification.is_read 
+                                                    ? 'text-[hsl(var(--foreground))] font-medium' 
+                                                    : 'text-[hsl(var(--foreground))]/70'
                                             }`}>
-                                                {notification.title}
+                                                {notification.message}
                                             </p>
+                                            <div className="flex items-center gap-2 mt-2">
+                                                <span className={`text-xs font-medium ${
+                                                    !notification.is_read 
+                                                        ? 'text-[hsl(var(--primary))]' 
+                                                        : 'text-[hsl(var(--muted-foreground))]'
+                                                }`}>
+                                                    {formatRelativeTime(notification.created_at)}
+                                                </span>
+                                                {notification.is_critical && (
+                                                    <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-[hsl(var(--destructive))]/20 text-[hsl(var(--destructive))]">
+                                                        Critical
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                        
+                                        {/* Unread Indicator */}
+                                        {!notification.is_read && (
+                                            <div className="flex-shrink-0 mt-1">
+                                                <span className="h-2.5 w-2.5 rounded-full bg-[hsl(var(--primary))] block"></span>
+                                            </div>
                                         )}
-                                        <p className={`text-sm ${
-                                            !notification.is_read ? 'font-medium' : 'text-muted-foreground'
-                                        } ${notification.title ? 'text-muted-foreground' : ''}`}>
-                                            {notification.message}
-                                        </p>
                                     </div>
-                                    {!notification.is_read && (
-                                        <span className="h-2 w-2 rounded-full bg-blue-500 shrink-0 mt-1.5" />
-                                    )}
                                 </div>
-                                <span className="text-xs text-muted-foreground pl-6">
-                                    {formatRelativeTime(notification.created_at)}
-                                </span>
-                            </DropdownMenuItem>
-                        ))
+                            ))}
+                        </div>
                     )}
                 </div>
             </DropdownMenuContent>
