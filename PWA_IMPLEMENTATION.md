@@ -901,3 +901,9 @@ The service worker implements a **network-first, cache fallback** strategy for a
 - [ ] App installs and launches in standalone mode
 
 
+
+
+
+
+
+
