@@ -95,7 +95,7 @@ export const Footer1 = () => {
     }, []);
 
     return (
-        <div className="w-full h-[500px] lg:h-[400px] flex items-center justify-center fixed bottom-0 left-0 -z-10 bg-white/60 dark:bg-neutral-900/60 backdrop-blur-xl border-t border-[hsl(var(--border))] transition-colors duration-300 overflow-hidden">
+        <div className="w-full h-[500px] lg:h-[400px] flex items-center justify-center fixed bottom-0 left-0 z-0 bg-white/60 dark:bg-neutral-900/60 backdrop-blur-xl border-t border-[hsl(var(--border))] transition-colors duration-300 overflow-hidden">
             {/* Large Reveal Text */}
             {/* Large Reveal Text */}
             <div
@@ -110,7 +110,7 @@ export const Footer1 = () => {
                 </h1>
             </div>
 
-            <div className="container mx-auto px-4 relative z-10 pt-10">
+            <div className="container mx-auto px-4 relative z-10 pt-10 pointer-events-auto">
                 <div className="grid lg:grid-cols-2 gap-10 items-start">
                     {/* Left Section - Brand Info */}
                     <div className="flex gap-8 flex-col items-start">
@@ -144,7 +144,7 @@ export const Footer1 = () => {
                                             <Link
                                                 key={subItem.title}
                                                 href={subItem.href}
-                                                className="text-muted-foreground hover:text-[hsl(var(--primary))] transition-colors text-sm"
+                                                className="text-muted-foreground hover:text-[hsl(var(--primary))] transition-colors text-sm cursor-pointer pointer-events-auto"
                                             >
                                                 {subItem.title}
                                             </Link>

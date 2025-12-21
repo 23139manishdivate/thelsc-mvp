@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, ReactNode } from 'react';
+import React, { useState, useEffect, ReactNode } from 'react';
 
 interface Tab {
     id: string;
@@ -17,6 +17,13 @@ interface TabsProps {
 
 const Tabs: React.FC<TabsProps> = ({ tabs, defaultTab, onChange, children }) => {
     const [activeTab, setActiveTab] = useState(defaultTab || tabs[0]?.id || '');
+
+    // Sync with defaultTab prop changes (e.g., when navigating from URL)
+    useEffect(() => {
+        if (defaultTab && tabs.some(tab => tab.id === defaultTab)) {
+            setActiveTab(defaultTab);
+        }
+    }, [defaultTab, tabs]);
 
     const handleTabClick = (tabId: string) => {
         setActiveTab(tabId);
