@@ -5,6 +5,7 @@ import api from '@/lib/api';
 import type { BillingResponse } from '@/lib/types';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import Layout from '@/components/Layout';
+import Button from '@/components/ui/button';
 import { Receipt, Package, Sun, Moon, Calendar, IndianRupee, BarChart3, PieChart as PieChartIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { PieChart, Pie, Cell, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
@@ -13,6 +14,7 @@ export default function BillingPage() {
     const [billing, setBilling] = useState<BillingResponse | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [mounted, setMounted] = useState(false);
+    const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         setMounted(true);
@@ -25,11 +27,13 @@ export default function BillingPage() {
         if (!billing) {
             setIsLoading(true);
         }
+        setError(null);
         try {
             const billingData = await api.customer.getBilling();
             setBilling(billingData);
-        } catch (error) {
+        } catch (error: any) {
             console.error('Error loading billing data:', error);
+            setError(error.response?.data?.detail || 'Failed to load billing data. Please try again.');
         } finally {
             setIsLoading(false);
         }
@@ -122,6 +126,23 @@ export default function BillingPage() {
                         <div className="w-12 h-12 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin" />
                         <p className="text-sm font-medium text-[hsl(var(--muted-foreground))]">Loading billing data...</p>
                     </div>
+                ) : error ? (
+                    <Card className="border-2 border-dashed border-red-500/30 bg-[hsl(var(--card))]">
+                        <CardContent className="p-20 text-center">
+                            <div className="w-24 h-24 mx-auto mb-6 rounded-2xl bg-red-500/10 flex items-center justify-center ring-2 ring-red-500/20">
+                                <Receipt className="w-12 h-12 text-red-500" />
+                            </div>
+                            <h3 className="text-2xl font-semibold text-[hsl(var(--foreground))] mb-3 tracking-tight">
+                                Error Loading Billing Data
+                            </h3>
+                            <p className="text-base text-red-600 dark:text-red-400 max-w-md mx-auto leading-relaxed mb-6">
+                                {error}
+                            </p>
+                            <Button onClick={loadData}>
+                                Retry
+                            </Button>
+                        </CardContent>
+                    </Card>
                 ) : (
                     <div className="space-y-8">
                         {/* Total Bill Card */}
