@@ -3,6 +3,7 @@ from sqlalchemy.orm import sessionmaker, declarative_base
 from sqlalchemy.pool import NullPool
 import os
 import logging
+import urllib.parse
 
 logger = logging.getLogger(__name__)
 
@@ -14,6 +15,38 @@ IS_DEVELOPMENT = not IS_PRODUCTION
 # For production, use PostgreSQL
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./tiffin.db")
 
+# Validate DATABASE_URL in production
+if IS_PRODUCTION:
+    if not DATABASE_URL or DATABASE_URL == "sqlite+aiosqlite:///./tiffin.db":
+        error_msg = (
+            "ERROR: DATABASE_URL environment variable is not set in production!\n"
+            "Please set DATABASE_URL in your Render dashboard:\n"
+            "1. Go to your Render service dashboard\n"
+            "2. Navigate to Environment tab\n"
+            "3. Add DATABASE_URL with your Supabase connection string\n"
+            "Format: postgresql://user:password@host:port/database"
+        )
+        logger.error(error_msg)
+        raise ValueError(error_msg)
+    
+    # Validate PostgreSQL URL format
+    if not DATABASE_URL.startswith(("postgresql://", "postgresql+asyncpg://")):
+        error_msg = (
+            f"ERROR: Invalid DATABASE_URL format in production!\n"
+            f"Expected format: postgresql://user:password@host:port/database\n"
+            f"Got: {DATABASE_URL[:50]}..." if len(DATABASE_URL) > 50 else f"Got: {DATABASE_URL}"
+        )
+        logger.error(error_msg)
+        raise ValueError(error_msg)
+    
+    # Log connection info (without exposing credentials)
+    try:
+        parsed = urllib.parse.urlparse(DATABASE_URL)
+        safe_url = f"{parsed.scheme}://{parsed.hostname}:{parsed.port or 5432}{parsed.path}"
+        logger.info(f"Connecting to PostgreSQL database: {safe_url}")
+    except Exception as e:
+        logger.warning(f"Could not parse DATABASE_URL for logging: {e}")
+
 # Ensure async driver is used for PostgreSQL
 if DATABASE_URL.startswith("postgresql://"):
     DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1)
@@ -21,8 +54,6 @@ if DATABASE_URL.startswith("postgresql://"):
 # Remove pgbouncer=true from query params if present, as it causes issues with asyncpg
 # asyncpg does not accept 'pgbouncer' as a keyword argument
 if "postgresql" in DATABASE_URL and "?" in DATABASE_URL:
-    import urllib.parse
-    
     # Parse the URL
     url_parts = urllib.parse.urlparse(DATABASE_URL)
     qs = urllib.parse.parse_qs(url_parts.query)
