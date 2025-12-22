@@ -1,8 +1,46 @@
 # Environment Variables Setup for Render & Vercel
 
-## IMPORTANT: The "Not Found" Error
+## IMPORTANT: Common Deployment Errors
 
-The "Not Found" error you're seeing could be due to:
+### "Tenant or user not found" Error (Database Connection)
+
+This error occurs when the `DATABASE_URL` environment variable is:
+- **Not set** in Render
+- **Incorrectly formatted**
+- **Using wrong credentials**
+- **Using pgbouncer connection string** (should use direct connection)
+
+**How to Fix:**
+
+1. **Get your Supabase Connection String:**
+   - Go to Supabase Dashboard → Your Project → Settings → Database
+   - Scroll to "Connection string" section
+   - Select "URI" format (NOT "Session mode" or "Transaction mode")
+   - Copy the connection string (it should look like: `postgresql://postgres.[project-ref]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres`)
+
+2. **IMPORTANT: Use Direct Connection (Port 5432), NOT Pooler (Port 6543)**
+   - For Supabase, use the **direct connection** on port **5432**
+   - The connection string should look like: `postgresql://postgres:[PASSWORD]@db.[project-ref].supabase.co:5432/postgres`
+   - Do NOT use the pooler connection (port 6543) as it can cause "Tenant or user not found" errors
+
+3. **Set DATABASE_URL in Render:**
+   - Go to Render Dashboard → Your Service → Environment tab
+   - Add/Update `DATABASE_URL` with your Supabase connection string
+   - Format: `postgresql://postgres:[YOUR-PASSWORD]@db.[PROJECT-REF].supabase.co:5432/postgres`
+   - Replace `[YOUR-PASSWORD]` with your actual database password
+   - Replace `[PROJECT-REF]` with your Supabase project reference
+
+4. **Verify the Connection String:**
+   - Should start with `postgresql://`
+   - Should NOT contain `?pgbouncer=true` or similar query parameters
+   - Should use port `5432` (direct connection) not `6543` (pooler)
+
+5. **Save and Redeploy:**
+   - Click "Save Changes" in Render
+   - The service will automatically restart
+   - Check logs to verify connection is successful
+
+### Other Common Errors
 
 1. **Missing environment variables** in Render (backend)
 2. **Database table not created** - The `password_reset_tokens` table needs to exist in Supabase
@@ -41,10 +79,15 @@ FRONTEND_URL=https://your-frontend-domain.vercel.app
 *(Replace with your actual Vercel frontend URL)*
 
 ```env
-DATABASE_URL=your-supabase-connection-string
+DATABASE_URL=postgresql://postgres:[YOUR-PASSWORD]@db.[PROJECT-REF].supabase.co:5432/postgres
 ```
 
-*(This should already be set, but verify it's correct)*
+**CRITICAL**: 
+- Replace `[YOUR-PASSWORD]` with your Supabase database password
+- Replace `[PROJECT-REF]` with your Supabase project reference (found in project settings)
+- Use port **5432** (direct connection), NOT 6543 (pooler)
+- Get the connection string from: Supabase Dashboard → Settings → Database → Connection string → URI
+- The URL should start with `postgresql://` (the app will automatically convert it to `postgresql+asyncpg://`)
 
 ```env
 SECRET_KEY=your-jwt-secret-key
@@ -238,12 +281,17 @@ NEXT_PUBLIC_VAPID_PUBLIC_KEY=your-vapid-public-key-here
   - Check Resend dashboard for delivery status
   - Check Render logs for Resend errors
 
-#### Issue: Database error
+#### Issue: Database error / "Tenant or user not found"
 
 - **Solution**:
-  - Verify `DATABASE_URL` is correct in Render
-  - Verify `password_reset_tokens` table exists
-  - Check Supabase connection
+  - **CRITICAL**: Verify `DATABASE_URL` uses direct connection (port 5432), not pooler (port 6543)
+  - Format should be: `postgresql://postgres:[PASSWORD]@db.[PROJECT-REF].supabase.co:5432/postgres`
+  - Verify password is correct (check Supabase Dashboard → Settings → Database)
+  - Verify project reference is correct
+  - Ensure `DATABASE_URL` is set in Render Environment tab
+  - Check that connection string doesn't have `?pgbouncer=true` or similar query params
+  - Verify `password_reset_tokens` table exists in Supabase
+  - Check Render logs for detailed error messages (the app now provides helpful error messages)
 
 ---
 
@@ -253,7 +301,7 @@ NEXT_PUBLIC_VAPID_PUBLIC_KEY=your-vapid-public-key-here
 - [ ] Added `RESEND_API_KEY` in Render
 - [ ] Added `RESEND_FROM_EMAIL` in Render (with verified domain email)
 - [ ] Added `FRONTEND_URL` in Render (your Vercel URL)
-- [ ] Verified `DATABASE_URL` in Render (Supabase connection string)
+- [ ] Verified `DATABASE_URL` in Render (Supabase direct connection string on port 5432, NOT pooler on 6543)
 - [ ] Generated VAPID keys using `python3 generate_vapid_keys.py`
 - [ ] Added `VAPID_PRIVATE_KEY` in Render (full PEM format)
 - [ ] Added `VAPID_PUBLIC_KEY` in Render
