@@ -48,10 +48,10 @@ export default function OrderPage() {
                 // delivery_address is now optional and will use profile address
             });
 
-            // Clear cart and redirect
+            // Clear cart and redirect to orders page
             clearCart();
             alert('Order placed successfully!');
-            router.push('/customer');
+            router.push('/customer/orders');
         } catch (error: any) {
             console.error('Error placing order:', error.message || 'Unknown error');
             setError(error.response?.data?.detail || 'Failed to place order');
