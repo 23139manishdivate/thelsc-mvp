@@ -145,17 +145,47 @@ async def startup():
     """Application startup: Initialize database tables and warm up connections."""
     logger.info("Starting up application...")
     
-    # Create tables on startup
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    
-    # Warm up database connection pool
+    # Test database connection first
     try:
         async with AsyncSessionLocal() as session:
             await session.execute(text("SELECT 1"))
-        logger.info("Database connection warmed up successfully")
+        logger.info("Database connection test successful")
     except Exception as e:
-        logger.error(f"Failed to warm up database connection: {e}")
+        error_msg = (
+            f"\n{'='*80}\n"
+            f"CRITICAL: Failed to connect to database during startup!\n"
+            f"{'='*80}\n"
+            f"Error: {str(e)}\n\n"
+            f"TROUBLESHOOTING STEPS:\n"
+            f"1. Verify DATABASE_URL environment variable is set in Render Dashboard\n"
+            f"2. Check that DATABASE_URL uses correct format:\n"
+            f"   postgresql://postgres:[PASSWORD]@db.[PROJECT-REF].supabase.co:5432/postgres\n"
+            f"3. For Supabase: Use DIRECT connection (port 5432), NOT pooler (port 6543)\n"
+            f"4. Verify database password is correct in Supabase Dashboard\n"
+            f"5. Ensure database server is accessible and not paused\n"
+            f"6. Check Render logs for more details\n"
+            f"{'='*80}\n"
+        )
+        logger.error(error_msg)
+        
+        # In production, fail fast if database is unavailable
+        if IS_PRODUCTION:
+            raise RuntimeError(
+                "Application cannot start without database connection in production. "
+                "Please check DATABASE_URL environment variable and database accessibility."
+            ) from e
+    
+    # Create tables on startup (if connection succeeded)
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        logger.info("Database tables initialized successfully")
+    except Exception as e:
+        # In production, if table creation fails, log warning but don't crash
+        # (tables might already exist, or there might be permission issues)
+        logger.warning(f"Could not create database tables (they may already exist or permissions issue): {e}")
+        if IS_PRODUCTION:
+            logger.warning("Continuing startup - verify tables exist manually if needed")
     
     logger.info(f"Application started in {'PRODUCTION' if IS_PRODUCTION else 'DEVELOPMENT'} mode")
 

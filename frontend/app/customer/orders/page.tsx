@@ -29,6 +29,17 @@ export default function OrdersPage() {
         // Removed aggressive polling - users can manually refresh using the Refresh button
     }, []);
 
+    // Refresh orders when page becomes visible (e.g., after navigation from order placement)
+    useEffect(() => {
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'visible') {
+                loadOrders();
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }, []);
+
     useEffect(() => {
         filterOrdersByDate();
     }, [selectedDate, allOrders]);

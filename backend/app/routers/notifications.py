@@ -80,7 +80,7 @@ async def mark_notification_read(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Mark a single notification as read."""
+    """Mark a single notification as read and delete it."""
     result = await db.execute(
         select(Notification).where(
             Notification.id == notification_id,
@@ -92,11 +92,11 @@ async def mark_notification_read(
     if not notification:
         raise HTTPException(status_code=404, detail="Notification not found")
 
-    notification.is_read = True
-    notification.read_at = get_ist_now()
+    # Delete the notification instead of just marking as read
+    await db.delete(notification)
     await db.commit()
     
-    return {"message": "Notification marked as read"}
+    return {"message": "Notification deleted"}
 
 
 @router.put("/mark-all-read")
@@ -104,20 +104,17 @@ async def mark_all_notifications_read(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Mark all notifications as read for current user."""
-    now = get_ist_now()
-    
+    """Mark all unread notifications as read (which deletes them) and delete all read notifications."""
+    # Delete all notifications (both read and unread) for the user
+    # This ensures no notification history is kept
     await db.execute(
-        update(Notification)
-        .where(
-            Notification.user_id == current_user.id,
-            Notification.is_read == False
+        delete(Notification).where(
+            Notification.user_id == current_user.id
         )
-        .values(is_read=True, read_at=now)
     )
     await db.commit()
     
-    return {"message": "All notifications marked as read"}
+    return {"message": "All notifications deleted"}
 
 
 @router.get("/preferences", response_model=NotificationPreferencesResponse)
