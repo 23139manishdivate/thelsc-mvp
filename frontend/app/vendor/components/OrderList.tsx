@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import api from '@/lib/api';
-import type { Order, OrderStatus } from '@/lib/types';
+import type { Order, OrderStatus, UpdateOrderStatusRequest } from '@/lib/types';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import Button from '@/components/ui/button';
 import Badge, { getOrderStatusBadge } from '@/components/ui/badge';
@@ -51,7 +51,9 @@ export default function OrderList() {
     const handleStatusUpdate = async (orderId: string, newStatus: OrderStatus) => {
         setUpdatingOrderId(orderId);
         try {
-            const updateData: { status: string; cancellation_reason?: string } = { status: newStatus };
+            const updateData: UpdateOrderStatusRequest = { 
+                status: newStatus 
+            };
             if (newStatus === 'cancelled_by_vendor') {
                 updateData.cancellation_reason = cancellationReason || 'Order cancelled by vendor';
             }
