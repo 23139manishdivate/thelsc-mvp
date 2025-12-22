@@ -127,17 +127,13 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         return titles[type] || 'Notification';
     };
 
-    // Mark single notification as read
+    // Mark single notification as read (and delete it)
     const markAsRead = useCallback(async (id: string) => {
         try {
             await api.notifications.markAsRead(id);
 
-            // Update local state
-            setNotifications(prev =>
-                prev.map(n =>
-                    n.id === id ? { ...n, is_read: true, read_at: new Date().toISOString() } : n
-                )
-            );
+            // Remove notification from local state since it's deleted
+            setNotifications(prev => prev.filter(n => n.id !== id));
             setUnreadCount(prev => Math.max(0, prev - 1));
             previousUnreadCountRef.current = Math.max(0, previousUnreadCountRef.current - 1);
         } catch (error) {
@@ -145,16 +141,13 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         }
     }, []);
 
-    // Mark all notifications as read
+    // Mark all notifications as read (delete all notifications)
     const markAllAsRead = useCallback(async () => {
         try {
             await api.notifications.markAllAsRead();
 
-            // Update local state
-            const now = new Date().toISOString();
-            setNotifications(prev =>
-                prev.map(n => ({ ...n, is_read: true, read_at: now }))
-            );
+            // Clear all notifications from local state since they're all deleted
+            setNotifications([]);
             setUnreadCount(0);
             previousUnreadCountRef.current = 0;
         } catch (error) {
@@ -211,6 +204,8 @@ export function useNotifications() {
     }
     return context;
 }
+
+
 
 
 
