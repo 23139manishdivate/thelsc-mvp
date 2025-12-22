@@ -6,6 +6,7 @@ import type { Order } from '@/lib/types';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import Button from '@/components/ui/button';
 import Badge, { getOrderStatusBadge } from '@/components/ui/badge';
+import Input from '@/components/ui/input';
 import { Calendar, Package, UserX, CheckCircle, Truck, XCircle } from 'lucide-react';
 import {
     Select,
@@ -25,6 +26,9 @@ export default function OrderList() {
     const [selectedDate, setSelectedDate] = useState(getISTDateString());
     const [selectedMealType, setSelectedMealType] = useState<MealType>('lunch');
     const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+    const [showCancelDialog, setShowCancelDialog] = useState(false);
+    const [orderToCancel, setOrderToCancel] = useState<Order | null>(null);
+    const [cancellationReason, setCancellationReason] = useState('');
 
     useEffect(() => {
         loadOrders();
@@ -44,16 +48,35 @@ export default function OrderList() {
         }
     };
 
-    const handleStatusUpdate = async (orderId: string, newStatus: 'accepted' | 'delivered' | 'cancelled') => {
+    const handleStatusUpdate = async (orderId: string, newStatus: 'accepted' | 'delivered' | 'cancelled_by_vendor') => {
         setUpdatingOrderId(orderId);
         try {
-            await api.vendor.updateOrderStatus(orderId, { status: newStatus });
+            const updateData: { status: string; cancellation_reason?: string } = { status: newStatus };
+            if (newStatus === 'cancelled_by_vendor') {
+                updateData.cancellation_reason = cancellationReason || 'Order cancelled by vendor';
+            }
+            await api.vendor.updateOrderStatus(orderId, updateData);
             await loadOrders();
-        } catch (error) {
+            setShowCancelDialog(false);
+            setOrderToCancel(null);
+            setCancellationReason('');
+        } catch (error: any) {
             console.error('Error updating order:', error);
-            alert('Failed to update order status');
+            const errorMessage = error.response?.data?.detail || 'Failed to update order status';
+            alert(errorMessage);
         } finally {
             setUpdatingOrderId(null);
+        }
+    };
+
+    const handleCancelClick = (order: Order) => {
+        setOrderToCancel(order);
+        setShowCancelDialog(true);
+    };
+
+    const confirmCancel = () => {
+        if (orderToCancel) {
+            handleStatusUpdate(orderToCancel.id, 'cancelled_by_vendor');
         }
     };
 
@@ -218,7 +241,7 @@ export default function OrderList() {
                                                         <Button
                                                             size="sm"
                                                             variant="outline"
-                                                            onClick={() => handleStatusUpdate(order.id, 'cancelled')}
+                                                            onClick={() => handleCancelClick(order)}
                                                             disabled={updatingOrderId === order.id}
                                                             className="p-2"
                                                             title="Cancel"
@@ -241,6 +264,54 @@ export default function OrderList() {
                     )}
                 </CardContent>
             </Card>
+
+            {/* Cancel Order Dialog */}
+            {showCancelDialog && orderToCancel && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                    <Card className="max-w-md w-full mx-4">
+                        <CardHeader>
+                            <CardTitle>Cancel Order?</CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                            <p className="text-[hsl(var(--muted-foreground))]">
+                                Are you sure you want to cancel order #{orderToCancel.id.slice(0, 8).toUpperCase()}?
+                            </p>
+                            <div>
+                                <label className="block text-sm font-medium text-[hsl(var(--foreground))] mb-2">
+                                    Cancellation Reason (required)
+                                </label>
+                                <Input
+                                    value={cancellationReason}
+                                    onChange={(e) => setCancellationReason(e.target.value)}
+                                    placeholder="Enter reason for cancellation"
+                                    className="w-full"
+                                />
+                            </div>
+                            <div className="flex flex-col-reverse sm:flex-row gap-2 sm:gap-3 sm:justify-end">
+                                <Button
+                                    variant="outline"
+                                    onClick={() => {
+                                        setShowCancelDialog(false);
+                                        setOrderToCancel(null);
+                                        setCancellationReason('');
+                                    }}
+                                    className="w-full sm:w-auto"
+                                >
+                                    Keep Order
+                                </Button>
+                                <Button
+                                    variant="primary"
+                                    onClick={confirmCancel}
+                                    disabled={!cancellationReason.trim() || updatingOrderId === orderToCancel.id}
+                                    className="bg-red-600 hover:bg-red-700 w-full sm:w-auto"
+                                >
+                                    {updatingOrderId === orderToCancel.id ? 'Cancelling...' : 'Yes, Cancel Order'}
+                                </Button>
+                            </div>
+                        </CardContent>
+                    </Card>
+                </div>
+            )}
         </div>
     );
 }
