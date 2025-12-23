@@ -51,8 +51,8 @@ export default function OrderList() {
     const handleStatusUpdate = async (orderId: string, newStatus: OrderStatus) => {
         setUpdatingOrderId(orderId);
         try {
-            const updateData: UpdateOrderStatusRequest = { 
-                status: newStatus 
+            const updateData: UpdateOrderStatusRequest = {
+                status: newStatus
             };
             if (newStatus === 'cancelled_by_vendor') {
                 updateData.cancellation_reason = cancellationReason || 'Order cancelled by vendor';
@@ -64,7 +64,7 @@ export default function OrderList() {
             setCancellationReason('');
         } catch (error: any) {
             console.error('Error updating order:', error);
-            const errorMessage = error.response?.data?.detail || 'Failed to update order status';
+            const errorMessage = error?.response?.data?.detail || 'Failed to update order status';
             alert(errorMessage);
         } finally {
             setUpdatingOrderId(null);

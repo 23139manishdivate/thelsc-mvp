@@ -14,6 +14,7 @@ export default function Analytics() {
     const [filter, setFilter] = useState<'today' | '7days' | '30days'>('30days');
     const [stats, setStats] = useState<VendorDashboardStats | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         loadData();
@@ -21,12 +22,14 @@ export default function Analytics() {
 
     const loadData = async () => {
         setIsLoading(true);
+        setError(null);
         try {
             const { startDate, endDate } = getDateRange(filter);
             const data = await api.vendor.getStats(startDate, endDate);
             setStats(data);
-        } catch (error) {
+        } catch (error: any) {
             console.error('Error loading analytics:', error);
+            setError(error?.response?.data?.detail || error?.message || 'Failed to load analytics data');
         } finally {
             setIsLoading(false);
         }
@@ -56,6 +59,21 @@ export default function Analytics() {
 
     if (isLoading) {
         return <div className="flex justify-center p-8"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>;
+    }
+
+    if (error) {
+        return (
+            <div className="flex flex-col items-center justify-center p-8 text-center">
+                <div className="text-red-500 mb-2">⚠️ Failed to load analytics</div>
+                <p className="text-muted-foreground text-sm mb-4">{error}</p>
+                <button
+                    onClick={loadData}
+                    className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
+                >
+                    Retry
+                </button>
+            </div>
+        );
     }
 
     if (!stats) return null;

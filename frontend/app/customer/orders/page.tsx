@@ -22,6 +22,7 @@ export default function OrdersPage() {
     const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
     const [showCancelDialog, setShowCancelDialog] = useState(false);
     const [orderToCancel, setOrderToCancel] = useState<Order | null>(null);
+    const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         setMounted(true);
@@ -49,11 +50,13 @@ export default function OrdersPage() {
         if (allOrders.length === 0) {
             setIsLoading(true);
         }
+        setError(null);
         try {
             const ordersData = await api.customer.getOrders();
             setAllOrders(ordersData);
-        } catch (error) {
+        } catch (error: any) {
             console.error('Error loading orders:', error);
+            setError(error?.response?.data?.detail || error?.message || 'Failed to load orders');
         } finally {
             setIsLoading(false);
         }
@@ -185,7 +188,22 @@ export default function OrdersPage() {
                         Orders for {formatSelectedDate()}
                     </h3>
 
-                    {isLoading ? (
+                    {error ? (
+                        <Card>
+                            <CardContent className="p-12 text-center">
+                                <div className="text-red-500 text-4xl mb-4">⚠️</div>
+                                <h3 className="text-lg font-semibold text-[hsl(var(--foreground))] mb-2">
+                                    Failed to Load Orders
+                                </h3>
+                                <p className="text-[hsl(var(--muted-foreground))] mb-4">
+                                    {error}
+                                </p>
+                                <Button onClick={loadOrders}>
+                                    Retry
+                                </Button>
+                            </CardContent>
+                        </Card>
+                    ) : isLoading ? (
                         <div className="text-center py-12">
                             <div className="w-12 h-12 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
                             <p className="text-[hsl(var(--muted-foreground))]">Loading orders...</p>

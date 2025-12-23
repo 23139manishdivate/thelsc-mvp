@@ -84,12 +84,15 @@ async def get_monthly_order_count(customer_id: str, vendor_id: str, db: AsyncSes
     else:
         month_end = now.replace(month=now.month + 1, day=1, hour=0, minute=0, second=0, microsecond=0)
     
-    # Count orders in current month (excluding cancelled)
+    # Define all cancellation statuses to exclude
+    cancelled_statuses = ('cancelled', 'cancelled_by_customer', 'cancelled_by_vendor')
+    
+    # Count orders in current month (excluding all cancelled statuses)
     result = await db.execute(
         select(func.count(Order.id)).where(
             Order.customer_id == customer_id,
             Order.vendor_id == vendor_id,
-            Order.status != 'cancelled',
+            Order.status.notin_(cancelled_statuses),
             Order.order_date >= month_start,
             Order.order_date < month_end
         )

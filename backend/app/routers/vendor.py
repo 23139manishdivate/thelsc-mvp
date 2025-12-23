@@ -380,13 +380,16 @@ async def get_billing(
     db: AsyncSession = Depends(get_db)
 ):
     """Get billing summary for vendor."""
+    # Define all cancellation statuses to exclude
+    cancelled_statuses = ('cancelled', 'cancelled_by_customer', 'cancelled_by_vendor')
+    
     result = await db.execute(
         select(
             func.sum(Order.total_amount).label('total'),
             func.count(Order.id).label('count')
         ).where(
             Order.vendor_id == vendor.id,
-            Order.status != 'cancelled'
+            Order.status.notin_(cancelled_statuses)
         )
     )
     row = result.one()
@@ -495,10 +498,12 @@ async def get_vendor_stats(
     result = await db.execute(query)
     orders = result.scalars().all()
 
-    # Calculate KPIs
+    # Calculate KPIs - include all cancellation statuses
+    cancelled_statuses = ('cancelled', 'cancelled_by_customer', 'cancelled_by_vendor')
+    
     total_orders = len(orders)
-    valid_orders = [o for o in orders if o.status != 'cancelled']
-    cancelled_orders = [o for o in orders if o.status == 'cancelled']
+    valid_orders = [o for o in orders if o.status not in cancelled_statuses]
+    cancelled_orders = [o for o in orders if o.status in cancelled_statuses]
     
     total_revenue = sum(o.total_amount for o in valid_orders)
     avg_order_value = total_revenue / len(valid_orders) if valid_orders else 0
@@ -670,6 +675,9 @@ async def get_menu_matrix(
     # Extract menu item IDs for batch query
     menu_item_ids = [item.id for item in menu_items]
     
+    # Define all cancellation statuses to exclude
+    cancelled_statuses = ('cancelled', 'cancelled_by_customer', 'cancelled_by_vendor')
+    
     # OPTIMIZED: Single batch query to get ALL order items for ALL menu items
     # Join with Order to filter out cancelled orders
     sales_result = await db.execute(
@@ -677,7 +685,7 @@ async def get_menu_matrix(
         .join(Order, OrderItem.order_id == Order.id)
         .where(
             OrderItem.menu_item_id.in_(menu_item_ids),
-            Order.status != 'cancelled'
+            Order.status.notin_(cancelled_statuses)
         )
     )
     all_sales = sales_result.scalars().all()
