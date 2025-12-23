@@ -8,17 +8,15 @@ import Badge, { getOrderStatusBadge } from '@/components/ui/badge';
 import Button from '@/components/ui/button';
 import Layout from '@/components/Layout';
 import { ClipboardList, Package, Calendar, X } from 'lucide-react';
+import { getISTDateString, toISTDateString } from '@/lib/dateUtils';
 
 export default function OrdersPage() {
     const [allOrders, setAllOrders] = useState<Order[]>([]);
     const [filteredOrders, setFilteredOrders] = useState<Order[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [mounted, setMounted] = useState(false);
-    // Initialize with LOCAL date (not UTC) to match order date comparison
-    const [selectedDate, setSelectedDate] = useState(() => {
-        const now = new Date();
-        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    });
+    // Initialize with IST date to match order date comparison
+    const [selectedDate, setSelectedDate] = useState(() => getISTDateString());
     const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
     const [showCancelDialog, setShowCancelDialog] = useState(false);
     const [orderToCancel, setOrderToCancel] = useState<Order | null>(null);
@@ -69,10 +67,9 @@ export default function OrdersPage() {
         }
 
         const filtered = allOrders.filter(order => {
-            // Parse the order date and get local date string (YYYY-MM-DD)
-            const orderDateObj = new Date(order.order_date);
-            const orderDateLocal = `${orderDateObj.getFullYear()}-${String(orderDateObj.getMonth() + 1).padStart(2, '0')}-${String(orderDateObj.getDate()).padStart(2, '0')}`;
-            return orderDateLocal === selectedDate;
+            // Convert order date to IST date string for comparison
+            const orderDateIST = toISTDateString(order.order_date);
+            return orderDateIST === selectedDate;
         });
         setFilteredOrders(filtered);
     };
@@ -238,7 +235,7 @@ export default function OrdersPage() {
                                                     </Badge>
                                                 </div>
                                                 <p className="text-sm text-[hsl(var(--muted-foreground))] break-words">
-                                                    {order.vendor?.business_name || 'Vendor'} • {order.meal_type.charAt(0).toUpperCase() + order.meal_type.slice(1)}
+                                                    {order.vendor_name || order.vendor?.business_name || 'Vendor'} • {order.meal_type.charAt(0).toUpperCase() + order.meal_type.slice(1)}
                                                 </p>
                                             </div>
 

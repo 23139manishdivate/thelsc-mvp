@@ -5,11 +5,17 @@
 export function getISTDateString(): string {
     // IST is UTC+5:30
     const now = new Date();
-    const istOffset = 5.5 * 60 * 60 * 1000; // 5 hours 30 minutes in milliseconds
-    const istTime = new Date(now.getTime() + istOffset);
+    // Get UTC time in milliseconds
+    const utcTime = now.getTime() + (now.getTimezoneOffset() * 60 * 1000);
+    // Add IST offset (5 hours 30 minutes)
+    const istOffset = 5.5 * 60 * 60 * 1000;
+    const istTime = new Date(utcTime + istOffset);
 
     // Format as YYYY-MM-DD
-    return istTime.toISOString().split('T')[0];
+    const year = istTime.getFullYear();
+    const month = String(istTime.getMonth() + 1).padStart(2, '0');
+    const day = String(istTime.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
 }
 
 /**
@@ -19,9 +25,36 @@ export function getISTDateString(): string {
  */
 export function getISTDateWithOffset(daysOffset: number): string {
     const now = new Date();
-    const istOffset = 5.5 * 60 * 60 * 1000; // IST offset
-    const dayOffset = daysOffset * 24 * 60 * 60 * 1000; // Day offset in milliseconds
-    const istTime = new Date(now.getTime() + istOffset + dayOffset);
+    // Get UTC time in milliseconds
+    const utcTime = now.getTime() + (now.getTimezoneOffset() * 60 * 1000);
+    // Add IST offset (5 hours 30 minutes) and day offset
+    const istOffset = 5.5 * 60 * 60 * 1000;
+    const dayOffset = daysOffset * 24 * 60 * 60 * 1000;
+    const istTime = new Date(utcTime + istOffset + dayOffset);
 
-    return istTime.toISOString().split('T')[0];
+    // Format as YYYY-MM-DD
+    const year = istTime.getFullYear();
+    const month = String(istTime.getMonth() + 1).padStart(2, '0');
+    const day = String(istTime.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+/**
+ * Convert any date/datetime string to IST date string (YYYY-MM-DD)
+ * @param dateStr - ISO date string or datetime string
+ * @returns Date string in YYYY-MM-DD format in IST
+ */
+export function toISTDateString(dateStr: string): string {
+    const date = new Date(dateStr);
+    // Get UTC time in milliseconds
+    const utcTime = date.getTime() + (date.getTimezoneOffset() * 60 * 1000);
+    // Add IST offset (5 hours 30 minutes)
+    const istOffset = 5.5 * 60 * 60 * 1000;
+    const istTime = new Date(utcTime + istOffset);
+
+    // Format as YYYY-MM-DD
+    const year = istTime.getFullYear();
+    const month = String(istTime.getMonth() + 1).padStart(2, '0');
+    const day = String(istTime.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
 }

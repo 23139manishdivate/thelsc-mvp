@@ -244,7 +244,7 @@ export default function OrderList() {
                                                         <Button
                                                             size="sm"
                                                             variant="outline"
-                                                            onClick={() => handleStatusUpdate(order.id, 'cancelled_by_vendor')}
+                                                            onClick={() => handleCancelClick(order)}
                                                             disabled={updatingOrderId === order.id}
                                                             className="p-2"
                                                             title="Cancel"

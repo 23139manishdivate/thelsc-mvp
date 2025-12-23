@@ -58,6 +58,7 @@ export interface Order {
     meal_type: 'lunch' | 'dinner';
     items: OrderItem[];
     vendor?: Vendor;
+    vendor_name?: string;  // From CustomerOrderResponse
     customer_name?: string;
     customer_address?: string;
     // Cancellation tracking

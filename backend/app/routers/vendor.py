@@ -551,7 +551,9 @@ async def get_vendor_stats(
             total_revenue=total_revenue,
             total_orders=total_orders,
             avg_order_value=avg_order_value,
-            cancellation_rate=cancellation_rate
+            cancellation_rate=cancellation_rate,
+            revenue_growth=0.0,  # TODO: Calculate from previous period comparison
+            orders_growth=0.0    # TODO: Calculate from previous period comparison
         ),
         revenue_trend=revenue_trend,
         order_status_distribution=status_dist,
