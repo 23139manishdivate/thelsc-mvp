@@ -28,10 +28,12 @@ from .utils.timezone import get_ist_now
 # ==================== ENUMS ====================
 
 # Order status enum - extended to support distinct cancellation types
+# NOTE: 'cancelled' is kept for backwards compatibility with legacy data
 ORDER_STATUS_ENUM = Enum(
     'pending',              # Customer placed order, awaiting vendor response
     'accepted',             # Vendor accepted the order
     'delivered',            # Vendor marked as delivered
+    'cancelled',            # LEGACY: Old cancelled status (kept for DB compatibility)
     'cancelled_by_customer', # Customer cancelled before cutoff
     'cancelled_by_vendor',   # Vendor cancelled with reason
     name='order_status_v2',
