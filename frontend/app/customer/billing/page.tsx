@@ -146,20 +146,20 @@ export default function BillingPage() {
                 ) : (
                     <div className="space-y-8">
                         {/* Total Bill Card */}
-                        <Card className="border border-teal-500/30 dark:border-teal-400/30 bg-[hsl(var(--card))] shadow-lg hover:shadow-xl transition-all duration-300 rounded-lg">
-                            <CardContent className="p-6">
-                                <div className="flex items-center gap-5">
+                        <Card className="border border-teal-500/30 dark:border-teal-400/30 bg-[hsl(var(--card))] shadow-lg hover:shadow-xl transition-all duration-300 rounded-xl overflow-hidden">
+                            <CardContent className="p-0">
+                                <div className="flex items-center gap-6 p-6">
                                     {/* Icon Container - Square with rounded corners */}
-                                    <div className="w-16 h-16 rounded-xl bg-teal-500/20 dark:bg-teal-500/30 flex items-center justify-center flex-shrink-0">
-                                        <Receipt className="w-8 h-8 text-teal-400 dark:text-teal-300" strokeWidth={2.5} />
+                                    <div className="w-16 h-16 rounded-xl bg-teal-500/20 dark:bg-teal-500/30 flex items-center justify-center flex-shrink-0 ring-1 ring-teal-500/30">
+                                        <Receipt className="w-8 h-8 text-teal-500 dark:text-teal-400" strokeWidth={2} />
                                     </div>
-                                    
-                                    {/* Text Content - Left aligned */}
-                                    <div className="flex flex-col items-start justify-center">
-                                        <p className="text-xs font-semibold text-[hsl(var(--muted-foreground))] mb-2.5 tracking-wider uppercase leading-tight">
+
+                                    {/* Text Content - Vertically centered */}
+                                    <div className="flex flex-col justify-center min-h-[64px]">
+                                        <p className="text-xs font-semibold text-[hsl(var(--muted-foreground))] tracking-widest uppercase mb-1">
                                             Total Bill
                                         </p>
-                                        <h2 className="text-4xl font-bold text-[hsl(var(--foreground))] tracking-tight leading-tight">
+                                        <h2 className="text-3xl sm:text-4xl font-bold text-[hsl(var(--foreground))] tracking-tight">
                                             ₹{Number(billing?.total_due || 0).toFixed(2)}
                                         </h2>
                                     </div>
@@ -189,26 +189,26 @@ export default function BillingPage() {
                                                 <AreaChart data={chartData.spendingTrend}>
                                                     <defs>
                                                         <linearGradient id="colorAmount" x1="0" y1="0" x2="0" y2="1">
-                                                            <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3}/>
-                                                            <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0}/>
+                                                            <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3} />
+                                                            <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0} />
                                                         </linearGradient>
                                                     </defs>
                                                     <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                                                    <XAxis 
-                                                        dataKey="date" 
-                                                        stroke="hsl(var(--muted-foreground))" 
-                                                        fontSize={12} 
-                                                        tickLine={false} 
+                                                    <XAxis
+                                                        dataKey="date"
+                                                        stroke="hsl(var(--muted-foreground))"
+                                                        fontSize={12}
+                                                        tickLine={false}
                                                         axisLine={false}
                                                     />
-                                                    <YAxis 
-                                                        stroke="hsl(var(--muted-foreground))" 
-                                                        fontSize={12} 
-                                                        tickLine={false} 
+                                                    <YAxis
+                                                        stroke="hsl(var(--muted-foreground))"
+                                                        fontSize={12}
+                                                        tickLine={false}
                                                         axisLine={false}
                                                         tickFormatter={(value) => `₹${value}`}
                                                     />
-                                                    <Tooltip 
+                                                    <Tooltip
                                                         contentStyle={{
                                                             backgroundColor: 'hsl(var(--card))',
                                                             border: '1px solid hsl(var(--border))',
@@ -217,10 +217,10 @@ export default function BillingPage() {
                                                         }}
                                                         formatter={(value: any) => [`₹${value}`, 'Amount']}
                                                     />
-                                                    <Area 
-                                                        type="monotone" 
-                                                        dataKey="amount" 
-                                                        stroke="hsl(var(--primary))" 
+                                                    <Area
+                                                        type="monotone"
+                                                        dataKey="amount"
+                                                        stroke="hsl(var(--primary))"
                                                         strokeWidth={2}
                                                         fillOpacity={1}
                                                         fill="url(#colorAmount)"
@@ -228,8 +228,8 @@ export default function BillingPage() {
                                                 </AreaChart>
                                             </ResponsiveContainer>
                                         </div>
-                            </CardContent>
-                        </Card>
+                                    </CardContent>
+                                </Card>
 
                                 {/* Vendor Distribution Pie Chart */}
                                 {chartData.vendorDistribution.length > 0 && (
@@ -263,7 +263,7 @@ export default function BillingPage() {
                                                                 <Cell key={`cell-${index}`} fill={entry.fill} />
                                                             ))}
                                                         </Pie>
-                                                        <Tooltip 
+                                                        <Tooltip
                                                             contentStyle={{
                                                                 backgroundColor: 'hsl(var(--card))',
                                                                 border: '1px solid hsl(var(--border))',
@@ -300,8 +300,8 @@ export default function BillingPage() {
                                                     </div>
                                                     <div>
                                                         <CardTitle className="text-xl font-semibold text-[hsl(var(--foreground))] mb-1">
-                                                {vendorGroup.vendor_name}
-                                            </CardTitle>
+                                                            {vendorGroup.vendor_name}
+                                                        </CardTitle>
                                                         <p className="text-sm font-medium text-[hsl(var(--muted-foreground))]">
                                                             {vendorGroup.orders.length} order{vendorGroup.orders.length !== 1 ? 's' : ''} • {((vendorGroup.total_amount / (billing.total_due || 1)) * 100).toFixed(1)}% of total
                                                         </p>
@@ -309,20 +309,20 @@ export default function BillingPage() {
                                                 </div>
                                                 <div className="flex items-center gap-3 px-5 py-3 rounded-xl bg-[hsl(var(--primary))]/10 dark:bg-[hsl(var(--primary))]/20 border border-[hsl(var(--primary))]/20">
                                                     <IndianRupee className="w-5 h-5 text-[hsl(var(--primary))]" />
-                                            <div className="text-right">
+                                                    <div className="text-right">
                                                         <p className="text-xs font-medium text-[hsl(var(--muted-foreground))] uppercase tracking-wide">Total</p>
                                                         <p className="text-2xl font-bold text-[hsl(var(--primary))] tracking-tight">
-                                                    ₹{Number(vendorGroup.total_amount).toFixed(2)}
-                                                </p>
+                                                            ₹{Number(vendorGroup.total_amount).toFixed(2)}
+                                                        </p>
                                                     </div>
+                                                </div>
                                             </div>
-                                        </div>
-                                    </CardHeader>
-                                    <CardContent className="p-0">
-                                        <div className="divide-y divide-[hsl(var(--border))]">
+                                        </CardHeader>
+                                        <CardContent className="p-0">
+                                            <div className="divide-y divide-[hsl(var(--border))]">
                                                 {vendorGroup.orders.map((order, index) => (
-                                                <div
-                                                    key={order.id}
+                                                    <div
+                                                        key={order.id}
                                                         className="px-6 py-5 hover:bg-[hsl(var(--muted))]/30 transition-colors duration-200 group"
                                                     >
                                                         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
@@ -341,14 +341,14 @@ export default function BillingPage() {
                                                                         </Badge>
                                                                     )}
                                                                     <span className="text-sm font-semibold text-[hsl(var(--foreground))]">
-                                                                    {getItemsSummary(order.items)}
-                                                                </span>
-                                                            </div>
+                                                                        {getItemsSummary(order.items)}
+                                                                    </span>
+                                                                </div>
                                                                 <div className="flex items-center gap-2 text-xs font-medium text-[hsl(var(--muted-foreground))]">
                                                                     <Calendar className="w-3.5 h-3.5" />
                                                                     <span>{formatDateTime(order.order_date)}</span>
+                                                                </div>
                                                             </div>
-                                                        </div>
 
                                                             {/* Right Section - Amount */}
                                                             <div className="flex-shrink-0">
@@ -356,15 +356,15 @@ export default function BillingPage() {
                                                                     <IndianRupee className="w-4 h-4 text-[hsl(var(--muted-foreground))]" />
                                                                     <p className="text-lg font-bold text-[hsl(var(--foreground))] tracking-tight">
                                                                         {Number(order.total_amount).toFixed(2)}
-                                                            </p>
-                                                        </div>
+                                                                    </p>
+                                                                </div>
+                                                            </div>
                                                         </div>
                                                     </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </CardContent>
-                                </Card>
+                                                ))}
+                                            </div>
+                                        </CardContent>
+                                    </Card>
                                 ))}
                             </div>
                         ) : (

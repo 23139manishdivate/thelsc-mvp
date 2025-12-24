@@ -57,9 +57,12 @@ export default function AvailabilityManager() {
         };
     }, []);
 
-    // Format date to YYYY-MM-DD
+    // Format date to YYYY-MM-DD (using local timezone, NOT UTC)
     const formatDate = (date: Date): string => {
-        return date.toISOString().split('T')[0];
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
     };
 
     // Parse date string to Date object
@@ -74,7 +77,7 @@ export default function AvailabilityManager() {
             setIsLoading(true);
             const { startDate, endDate } = getDateRange();
             const records = await api.availability.get(startDate, endDate);
-            
+
             const map: Record<string, VendorAvailabilityResponse> = {};
             for (const record of records) {
                 map[record.date] = record;
@@ -115,7 +118,7 @@ export default function AvailabilityManager() {
     // Get availability status for a date
     const getAvailabilityStatus = (dateStr: string): DayAvailability => {
         const record = availabilityMap[dateStr];
-        
+
         if (!record) {
             return {
                 date: dateStr,
@@ -162,10 +165,10 @@ export default function AvailabilityManager() {
     // Handle date click
     const handleDateClick = (date: Date) => {
         if (isPastDate(date)) return;
-        
+
         const dateStr = formatDate(date);
         setSelectedDate(dateStr);
-        
+
         const availability = getAvailabilityStatus(dateStr);
         setPendingChange({
             date: dateStr,
@@ -218,7 +221,7 @@ export default function AvailabilityManager() {
         setIsSaving(true);
         try {
             await api.availability.reset(selectedDate);
-            
+
             // Remove from local state
             setAvailabilityMap(prev => {
                 const updated = { ...prev };
@@ -252,7 +255,7 @@ export default function AvailabilityManager() {
         return (
             <div className="border border-[hsl(var(--border))] rounded-lg p-4">
                 <h3 className="text-center font-semibold mb-4">{monthName}</h3>
-                
+
                 {/* Day headers */}
                 <div className="grid grid-cols-7 gap-1 mb-2">
                     {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
@@ -281,8 +284,8 @@ export default function AvailabilityManager() {
                                 disabled={past}
                                 className={`
                                     h-10 rounded-md text-sm font-medium transition-all
-                                    ${past 
-                                        ? 'opacity-40 cursor-not-allowed bg-muted' 
+                                    ${past
+                                        ? 'opacity-40 cursor-not-allowed bg-muted'
                                         : `cursor-pointer hover:ring-2 hover:ring-primary ${STATUS_COLORS[availability.status]}`
                                     }
                                     ${today ? 'ring-2 ring-primary' : ''}

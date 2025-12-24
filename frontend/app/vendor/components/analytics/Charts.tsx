@@ -65,12 +65,21 @@ export function OrderStatusChart({ data }: ChartProps) {
                         fill="#8884d8"
                         paddingAngle={5}
                         dataKey="value"
+                        nameKey="name"
                     >
                         {data.map((entry, index) => (
                             <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                         ))}
                     </Pie>
-                    <Tooltip />
+                    <Tooltip
+                        formatter={(value: number, name: string) => [`${value} orders`, name]}
+                        contentStyle={{
+                            borderRadius: '8px',
+                            border: 'none',
+                            boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
+                            backgroundColor: 'rgba(255, 255, 255, 0.95)'
+                        }}
+                    />
                     <Legend verticalAlign="bottom" height={36} />
                 </PieChart>
             </ResponsiveContainer>
@@ -86,7 +95,16 @@ export function MealTypeChart({ data }: ChartProps) {
                     <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
                     <XAxis dataKey="name" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
                     <YAxis stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
-                    <Tooltip cursor={{ fill: 'transparent' }} />
+                    <Tooltip
+                        cursor={{ fill: 'transparent' }}
+                        formatter={(value: number) => [`${value} orders`, 'Orders']}
+                        contentStyle={{
+                            borderRadius: '8px',
+                            border: 'none',
+                            boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
+                            backgroundColor: 'rgba(255, 255, 255, 0.95)'
+                        }}
+                    />
                     <Bar dataKey="value" fill="#82ca9d" radius={[4, 4, 0, 0]} />
                 </BarChart>
             </ResponsiveContainer>
