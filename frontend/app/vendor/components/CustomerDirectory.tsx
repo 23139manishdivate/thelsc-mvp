@@ -235,36 +235,36 @@ export default function CustomerDirectory() {
 
             {/* Customer Details Sheet */}
             <Sheet open={isSheetOpen} onOpenChange={setIsSheetOpen}>
-                <SheetContent className="w-full sm:max-w-xl overflow-y-auto">
+                <SheetContent className="w-full sm:max-w-xl overflow-y-auto bg-white dark:bg-zinc-950 shadow-2xl border-l">
                     {selectedCustomer && (
-                        <div className="space-y-6">
+                        <div className="space-y-8">
                             <SheetHeader className="space-y-4 pb-6 border-b">
-                                <div className="flex items-center gap-4">
-                                    <div className={`w-16 h-16 rounded-full flex items-center justify-center text-2xl font-bold ${selectedCustomer.is_subscriber
+                                <div className="flex items-center gap-5">
+                                    <div className={`w-16 h-16 rounded-full flex items-center justify-center text-2xl font-bold shadow-sm ${selectedCustomer.is_subscriber
                                             ? 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'
                                             : 'bg-primary/10 text-primary'
                                         }`}>
                                         {selectedCustomer.customer_name.charAt(0).toUpperCase()}
                                     </div>
                                     <div>
-                                        <SheetTitle className="text-2xl">{selectedCustomer.customer_name}</SheetTitle>
-                                        <SheetDescription className="flex items-center gap-2 mt-1">
-                                            <Phone className="w-3 h-3" />
+                                        <SheetTitle className="text-2xl font-bold">{selectedCustomer.customer_name}</SheetTitle>
+                                        <SheetDescription className="flex items-center gap-2 mt-1 text-base">
+                                            <Phone className="w-4 h-4" />
                                             {selectedCustomer.customer_phone}
                                         </SheetDescription>
                                     </div>
                                 </div>
 
                                 <div className="flex gap-4">
-                                    <div className="flex-1 bg-muted/50 p-3 rounded-lg text-center">
-                                        <p className="text-xs text-muted-foreground mb-1">Lifetime Value</p>
-                                        <p className="text-xl font-bold text-primary">
+                                    <div className="flex-1 bg-muted/30 p-4 rounded-xl text-center border">
+                                        <p className="text-xs text-muted-foreground mb-1 uppercase tracking-wider font-medium">Lifetime Value</p>
+                                        <p className="text-2xl font-bold text-primary">
                                             ₹{Number(selectedCustomer.total_billing).toLocaleString('en-IN')}
                                         </p>
                                     </div>
-                                    <div className="flex-1 bg-muted/50 p-3 rounded-lg text-center">
-                                        <p className="text-xs text-muted-foreground mb-1">Total Orders</p>
-                                        <p className="text-xl font-bold">
+                                    <div className="flex-1 bg-muted/30 p-4 rounded-xl text-center border">
+                                        <p className="text-xs text-muted-foreground mb-1 uppercase tracking-wider font-medium">Total Orders</p>
+                                        <p className="text-2xl font-bold">
                                             {selectedCustomer.order_count}
                                         </p>
                                     </div>
@@ -272,58 +272,66 @@ export default function CustomerDirectory() {
                             </SheetHeader>
 
                             <div>
-                                <h3 className="font-semibold mb-4 flex items-center gap-2">
-                                    <Clock className="w-4 h-4" />
+                                <h3 className="font-semibold mb-4 flex items-center gap-2 text-lg">
+                                    <Clock className="w-5 h-5 text-muted-foreground" />
                                     Order History
                                 </h3>
 
                                 {isLoadingOrders ? (
                                     <div className="space-y-4">
                                         {[1, 2, 3].map((i) => (
-                                            <div key={i} className="h-24 bg-muted animate-pulse rounded-lg" />
+                                            <div key={i} className="h-32 bg-muted animate-pulse rounded-xl" />
                                         ))}
                                     </div>
                                 ) : customerOrders.length === 0 ? (
-                                    <p className="text-center text-muted-foreground py-8">No orders found</p>
+                                    <div className="text-center py-12 bg-muted/20 rounded-xl border border-dashed">
+                                        <ShoppingBag className="w-10 h-10 mx-auto text-muted-foreground opacity-30 mb-3" />
+                                        <p className="text-muted-foreground">No orders found</p>
+                                    </div>
                                 ) : (
-                                    <div className="space-y-3">
+                                    <div className="space-y-4">
                                         {customerOrders.map((order) => (
                                             <div
                                                 key={order.id}
-                                                className="border rounded-lg p-4 hover:bg-muted/30 transition-colors"
+                                                className="bg-card border rounded-xl p-5 shadow-sm hover:shadow-md transition-all"
                                             >
-                                                <div className="flex justify-between items-start mb-2">
+                                                <div className="flex justify-between items-start mb-3 pb-3 border-b border-dashed">
                                                     <div>
-                                                        <div className="flex items-center gap-2">
+                                                        <div className="flex items-center gap-2 mb-1">
                                                             <Badge variant={
                                                                 order.status === 'delivered' ? 'success' :
                                                                     order.status === 'cancelled_by_vendor' || order.status === 'cancelled_by_customer' ? 'error' :
                                                                         'secondary'
-                                                            } className="text-[10px] px-1.5 py-0 h-5">
+                                                            } className="px-2 py-0.5">
                                                                 {order.status.replace(/_/g, ' ').toUpperCase()}
                                                             </Badge>
-                                                            <span className="text-xs text-muted-foreground">
+                                                            <span className="text-xs text-muted-foreground font-mono">
                                                                 #{order.id.slice(0, 8)}
                                                             </span>
                                                         </div>
-                                                        <p className="text-sm font-medium mt-1">
+                                                        <p className="text-sm font-medium text-muted-foreground">
                                                             {new Date(order.order_date).toLocaleDateString('en-IN', {
                                                                 weekday: 'short',
                                                                 day: 'numeric',
                                                                 month: 'short',
-                                                                year: 'numeric'
+                                                                year: 'numeric',
+                                                                hour: '2-digit',
+                                                                minute: '2-digit'
                                                             })}
                                                         </p>
                                                     </div>
-                                                    <p className="font-semibold">
+                                                    <p className="font-bold text-lg">
                                                         ₹{Number(order.total_amount).toFixed(0)}
                                                     </p>
                                                 </div>
 
-                                                <div className="space-y-1">
+                                                <div className="space-y-2">
                                                     {order.items.map((item) => (
-                                                        <div key={item.id} className="text-sm text-muted-foreground flex justify-between">
-                                                            <span>{item.quantity}x {item.item_name}</span>
+                                                        <div key={item.id} className="text-sm flex justify-between items-center">
+                                                            <span className="font-medium text-foreground/90">
+                                                                <span className="text-muted-foreground mr-2">{item.quantity}x</span>
+                                                                {item.item_name}
+                                                            </span>
                                                         </div>
                                                     ))}
                                                 </div>
