@@ -203,6 +203,16 @@ export interface VendorCustomer {
     order_count: number;
 }
 
+export interface VendorCustomerDirectoryItem {
+    customer_id: string;
+    customer_name: string;
+    customer_phone: string;
+    total_billing: number;
+    order_count: number;
+    last_order_date: string | null;
+    is_subscriber: boolean;
+}
+
 export interface VendorLockStatus {
     has_default_vendor: boolean;
     default_vendor_id?: string;

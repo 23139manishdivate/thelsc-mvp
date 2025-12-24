@@ -33,6 +33,7 @@ import type {
     VendorAvailabilityResponse,
     AvailabilityChangeResponse,
     VendorWithAvailability,
+    VendorCustomerDirectoryItem,
 } from './types';
 
 
@@ -70,7 +71,7 @@ apiClient.interceptors.request.use(
     (config) => {
         // Dynamically compute API URL on each request (important for mobile/network access)
         config.baseURL = getApiUrl();
-        
+
         // Add auth token if available
         if (typeof window !== 'undefined') {
             const token = localStorage.getItem('access_token');
@@ -200,6 +201,16 @@ export const api = {
 
         getMenuMatrix: async (): Promise<MenuMatrixItem[]> => {
             const response = await apiClient.get<MenuMatrixItem[]>('/vendor/analytics/menu');
+            return response.data;
+        },
+
+        getCustomerDirectory: async (): Promise<VendorCustomerDirectoryItem[]> => {
+            const response = await apiClient.get<VendorCustomerDirectoryItem[]>('/vendor/customers/directory');
+            return response.data;
+        },
+
+        getCustomerOrders: async (customerId: string): Promise<Order[]> => {
+            const response = await apiClient.get<Order[]>(`/vendor/customers/${customerId}/orders`);
             return response.data;
         },
     },

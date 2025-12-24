@@ -9,7 +9,7 @@ import Modal from '@/components/ui/modal';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import Badge from '@/components/ui/badge';
 import { Plus, Edit, Save } from 'lucide-react';
-import CustomerList from './CustomerList';
+import CustomerDirectory from './CustomerDirectory';
 import AvailabilityManager from './AvailabilityManager';
 
 export default function KitchenProfile() {
@@ -322,7 +322,7 @@ export default function KitchenProfile() {
                     <CardTitle>My Customers</CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <CustomerList />
+                    <CustomerDirectory />
                 </CardContent>
             </Card>
 
