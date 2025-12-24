@@ -258,6 +258,7 @@ export default function BillingPage() {
                                                             outerRadius={90}
                                                             fill="#8884d8"
                                                             dataKey="value"
+                                                            nameKey="name"
                                                         >
                                                             {chartData.vendorDistribution.map((entry, index) => (
                                                                 <Cell key={`cell-${index}`} fill={entry.fill} />
@@ -265,12 +266,15 @@ export default function BillingPage() {
                                                         </Pie>
                                                         <Tooltip
                                                             contentStyle={{
-                                                                backgroundColor: 'hsl(var(--card))',
+                                                                backgroundColor: 'rgba(30, 30, 30, 0.95)',
                                                                 border: '1px solid hsl(var(--border))',
                                                                 borderRadius: '8px',
-                                                                padding: '8px 12px'
+                                                                padding: '10px 14px',
+                                                                color: '#fff'
                                                             }}
-                                                            formatter={(value: any) => `₹${value}`}
+                                                            formatter={(value: any, name: string) => [`₹${Number(value).toFixed(2)}`, name]}
+                                                            labelStyle={{ color: '#fff', fontWeight: 'bold', marginBottom: '4px' }}
+                                                            itemStyle={{ color: '#fff' }}
                                                         />
                                                     </PieChart>
                                                 </ResponsiveContainer>
