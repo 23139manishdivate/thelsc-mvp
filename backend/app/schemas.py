@@ -156,6 +156,15 @@ class VendorCustomerResponse(BaseModel):
     total_billing: Decimal
     order_count: int
 
+class VendorCustomerDirectoryItem(BaseModel):
+    customer_id: UUID
+    customer_name: str
+    customer_phone: str
+    total_billing: Decimal
+    order_count: int
+    last_order_date: Optional[datetime]
+    is_subscriber: bool
+
 class VendorLockStatusResponse(BaseModel):
     has_default_vendor: bool
     default_vendor_id: Optional[UUID] = None

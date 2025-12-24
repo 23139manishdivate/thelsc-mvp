@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Header, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_
+from sqlalchemy import select, func, and_, desc
 from sqlalchemy.orm import selectinload
 from ..database import get_db
 from ..models import User, Vendor, MenuItem, Order, OrderItem, CustomerProfile, Notification, VendorAvailability
@@ -12,7 +12,7 @@ from ..schemas import (
     VendorDashboardStats, KPIStats, ChartDataPoint,
     CustomerInsight, MenuMatrixItem,
     VendorAvailabilityCreate, VendorAvailabilityResponse,
-    AvailabilityChangeResponse
+    AvailabilityChangeResponse, VendorCustomerDirectoryItem
 )
 from ..services.notification_service import NotificationService
 from ..utils.timezone import get_ist_now
@@ -467,6 +467,115 @@ async def get_my_customers(
             customer_address=profile.current_address,
             total_billing=billing["total"],
             order_count=billing["count"]
+        ))
+    
+    return response
+    
+@router.get("/customers/directory", response_model=List[VendorCustomerDirectoryItem])
+async def get_customer_directory(
+    vendor: Vendor = Depends(get_current_vendor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Get a comprehensive directory of all customers who have ever ordered.
+    
+    Includes:
+    - Subscribers (default vendor = this vendor)
+    - Guests (one-time or sparse orderers)
+    """
+    # Query to aggregate all customer data
+    query = (
+        select(
+            Order.customer_id,
+            User.name,
+            User.phone,
+            func.sum(Order.total_amount).label('total_billing'),
+            func.count(Order.id).label('order_count'),
+            func.max(Order.order_date).label('last_order_date'),
+            CustomerProfile.default_vendor_id
+        )
+        .join(User, Order.customer_id == User.id)
+        .outerjoin(CustomerProfile, User.id == CustomerProfile.user_id)
+        .where(Order.vendor_id == vendor.id)
+        .group_by(Order.customer_id, User.name, User.phone, CustomerProfile.default_vendor_id)
+    )
+    
+    result = await db.execute(query)
+    rows = result.all()
+    
+    directory = []
+    for row in rows:
+        is_subscriber = str(row.default_vendor_id) == str(vendor.id) if row.default_vendor_id else False
+        
+        directory.append(VendorCustomerDirectoryItem(
+            customer_id=row.customer_id,
+            customer_name=row.name,
+            customer_phone=row.phone,
+            total_billing=row.total_billing or 0,
+            order_count=row.order_count or 0,
+            last_order_date=row.last_order_date,
+            is_subscriber=is_subscriber
+        ))
+        
+    # Sort by last order date desc
+    directory.sort(key=lambda x: x.last_order_date or datetime.min, reverse=True)
+    
+    return directory
+
+@router.get("/customers/{customer_id}/orders", response_model=List[OrderResponse])
+async def get_customer_orders(
+    customer_id: UUID,
+    vendor: Vendor = Depends(get_current_vendor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Get full order history for a specific customer."""
+    customer_id_str = str(customer_id)
+    
+    query = (
+        select(Order)
+        .where(
+            Order.vendor_id == vendor.id,
+            Order.customer_id == customer_id_str
+        )
+        .options(
+            selectinload(Order.items).selectinload(OrderItem.menu_item),
+            selectinload(Order.customer).selectinload(User.customer_profile)
+        )
+        .order_by(desc(Order.order_date))
+    )
+    
+    result = await db.execute(query)
+    orders = result.scalars().all()
+    
+    # Format response (reuse logic from get_orders)
+    response = []
+    for order in orders:
+        customer = order.customer
+        customer_address = order.customer_address
+        
+        order_items = []
+        for item in order.items:
+            order_items.append(OrderItemResponse(
+                id=item.id,
+                menu_item_id=item.menu_item_id,
+                quantity=item.quantity,
+                price_at_time=item.price_at_time,
+                item_name=item.menu_item.item_name if item.menu_item else None
+            ))
+        
+        response.append(OrderResponse(
+            id=order.id,
+            customer_id=order.customer_id,
+            vendor_id=order.vendor_id,
+            status=order.status,
+            total_amount=order.total_amount,
+            order_date=order.order_date,
+            meal_type=order.meal_type,
+            customer_name=customer.name if customer else None,
+            customer_address=customer_address,
+            items=order_items,
+            cancellation_reason=order.cancellation_reason,
+            cancelled_by=order.cancelled_by,
+            cancelled_at=order.cancelled_at
         ))
     
     return response
