@@ -182,8 +182,8 @@ export default function CustomerDirectory() {
                                 <div className="flex justify-between items-start mb-4">
                                     <div className="flex items-center gap-3">
                                         <div className={`w-10 h-10 rounded-full flex items-center justify-center ${customer.is_subscriber
-                                                ? 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'
-                                                : 'bg-primary/10 text-primary'
+                                            ? 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'
+                                            : 'bg-primary/10 text-primary'
                                             }`}>
                                             {customer.is_subscriber ? (
                                                 <Star className="w-5 h-5 fill-current" />
@@ -241,8 +241,8 @@ export default function CustomerDirectory() {
                             <SheetHeader className="space-y-4 pb-6 border-b">
                                 <div className="flex items-center gap-5">
                                     <div className={`w-16 h-16 rounded-full flex items-center justify-center text-2xl font-bold shadow-sm ${selectedCustomer.is_subscriber
-                                            ? 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'
-                                            : 'bg-primary/10 text-primary'
+                                        ? 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'
+                                        : 'bg-primary/10 text-primary'
                                         }`}>
                                         {selectedCustomer.customer_name.charAt(0).toUpperCase()}
                                     </div>

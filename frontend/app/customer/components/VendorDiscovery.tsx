@@ -9,10 +9,12 @@ import Button from '@/components/ui/button';
 import Input from '@/components/ui/input';
 import Modal from '@/components/ui/modal';
 import { useCart } from '@/contexts/CartContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { MapPin, Star, ShoppingCart, Plus, Minus, Lock, Unlock } from 'lucide-react';
 
 export default function VendorDiscovery() {
     const router = useRouter();
+    const { isSynced } = useAuth();
     const [vendors, setVendors] = useState<Vendor[]>([]);
     const [defaultVendor, setDefaultVendor] = useState<Vendor | null>(null);
     const [lockStatus, setLockStatus] = useState<VendorLockStatus | null>(null);
@@ -25,10 +27,13 @@ export default function VendorDiscovery() {
     const { items, addItem, updateQuantity, removeItem, totalItems } = useCart();
 
 
+    // Only load data after user is synced to backend
     useEffect(() => {
-        loadDefaultVendor();
-        loadLockStatus();
-    }, []);
+        if (isSynced) {
+            loadDefaultVendor();
+            loadLockStatus();
+        }
+    }, [isSynced]);
 
 
 
