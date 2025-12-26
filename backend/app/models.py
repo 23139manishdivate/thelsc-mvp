@@ -83,9 +83,10 @@ class User(Base):
     __tablename__ = "users"
 
     id = Column(UUIDType, primary_key=True, default=uuid_default)
-    phone = Column(String, unique=True, index=True, nullable=False)
+    clerk_id = Column(String, unique=True, index=True, nullable=True)  # Clerk user ID
+    phone = Column(String, unique=True, index=True, nullable=True)  # Nullable for Clerk users
     email = Column(String, unique=True, index=True, nullable=False)
-    hashed_password = Column(String, nullable=False)
+    hashed_password = Column(String, nullable=True)  # Nullable for Clerk users (no password)
     role = Column(Enum('vendor', 'customer', name='user_roles', create_constraint=True, native_enum=False), nullable=False)
     name = Column(String, nullable=False)
 
