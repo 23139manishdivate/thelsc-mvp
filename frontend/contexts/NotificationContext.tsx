@@ -32,7 +32,7 @@ interface NotificationContextType {
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
-    const { isAuthenticated, token } = useAuth();
+    const { isAuthenticated } = useAuth();
     const [notifications, setNotifications] = useState<Notification[]>([]);
     const [unreadCount, setUnreadCount] = useState(0);
     const [isLoading, setIsLoading] = useState(false);
@@ -41,7 +41,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
     // Fetch unread count (lightweight polling)
     const fetchUnreadCount = useCallback(async () => {
-        if (!isAuthenticated || !token) return;
+        if (!isAuthenticated) return;
 
         try {
             const response = await api.notifications.getUnreadCount();
@@ -62,11 +62,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         } catch (error) {
             console.error('Failed to fetch unread count:', error);
         }
-    }, [isAuthenticated, token]);
+    }, [isAuthenticated]);
 
     // Fetch full notifications list
     const fetchNotifications = useCallback(async () => {
-        if (!isAuthenticated || !token) return;
+        if (!isAuthenticated) return;
 
         try {
             setIsLoading(true);
@@ -82,7 +82,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         } finally {
             setIsLoading(false);
         }
-    }, [isAuthenticated, token]);
+    }, [isAuthenticated]);
 
     // Show toast for new notification
     const showNotificationToast = (notification: Notification) => {
@@ -96,7 +96,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
                 duration: Infinity,
                 action: {
                     label: 'Dismiss',
-                    onClick: () => {},
+                    onClick: () => { },
                 },
             });
         } else {
