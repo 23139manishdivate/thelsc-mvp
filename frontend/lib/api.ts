@@ -285,6 +285,18 @@ export const api = {
             const response = await apiClient.get<Order[]>(`/vendor/customers/${customerId}/orders`);
             return response.data;
         },
+
+        bulkUpdateOrderStatus: async (orderIds: string[], status: 'accepted' | 'delivered'): Promise<{
+            updated_count: number;
+            failed_count: number;
+            failed_orders: { order_id: string; reason: string }[];
+        }> => {
+            const response = await apiClient.post('/vendor/orders/bulk-update', {
+                order_ids: orderIds,
+                status: status
+            });
+            return response.data;
+        },
     },
 
     // ===== Customer Endpoints =====

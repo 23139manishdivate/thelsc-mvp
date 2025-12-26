@@ -6,6 +6,8 @@ import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
 import { Providers } from "@/components/Providers";
 import { ServiceWorkerRegistration } from "./_components/service-worker-registration";
+import { Analytics } from "@vercel/analytics/react";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 
 const rethink = Rethink_Sans({
   subsets: ["latin"],
@@ -120,6 +122,8 @@ export default function RootLayout({
         <body className={`${manrope.variable} ${rethink.variable} ${spaceGrotesk.variable} ${GeistSans.variable} ${GeistMono.variable} antialiased font-sans`} suppressHydrationWarning>
           <Providers>
             {children}
+            <Analytics />
+            <SpeedInsights />
           </Providers>
           <ServiceWorkerRegistration />
         </body>

@@ -205,7 +205,7 @@ class VendorCustomerResponse(BaseModel):
 class VendorCustomerDirectoryItem(BaseModel):
     customer_id: UUID
     customer_name: str
-    customer_phone: str
+    customer_phone: Optional[str] = None
     total_billing: Decimal
     order_count: int
     last_order_date: Optional[datetime]

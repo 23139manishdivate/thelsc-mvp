@@ -206,7 +206,7 @@ export interface VendorCustomer {
 export interface VendorCustomerDirectoryItem {
     customer_id: string;
     customer_name: string;
-    customer_phone: string;
+    customer_phone: string | null;
     total_billing: number;
     order_count: number;
     last_order_date: string | null;
