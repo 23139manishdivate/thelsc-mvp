@@ -13,62 +13,62 @@ from ..schemas import (
 )
 from ..services.notification_service import NotificationService
 from ..utils.timezone import get_ist_now
-from typing import List, Optional
+from ..utils.auth import get_current_user  # Use shared auth function
+from typing import List, Optional, Dict
 from uuid import UUID
 from decimal import Decimal
 from datetime import datetime
-import jwt
+import logging
 
 router = APIRouter(prefix="/customer", tags=["Customer"])
+logger = logging.getLogger(__name__)
 
-from ..config import SECRET_KEY, ALGORITHM
 
-async def get_current_customer(authorization: str = Header(...), db: AsyncSession = Depends(get_db)):
-    """Extract user from JWT token and verify they are a customer."""
-    try:
-        token = authorization.replace("Bearer ", "")
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id = payload.get("user_id")
-        role = payload.get("role")
+async def get_current_customer(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+) -> Dict:
+    """Get the current customer user and profile.
+    
+    Uses the shared get_current_user function which supports both:
+    - Clerk RS256 JWT tokens
+    - Legacy HS256 JWT tokens
+    
+    Args:
+        user: The authenticated user (from get_current_user dependency).
+        db: Database session.
         
-        if role != "customer":
-            raise HTTPException(status_code=403, detail="Not authorized as customer")
+    Returns:
+        dict: Contains 'user' and 'profile' keys.
         
-        # For SQLite, we must use the string directly as the ID column is String type
-        # For PostgreSQL, the driver typically handles string-to-UUID conversion
-        user_id_val = user_id
-        
-        result = await db.execute(
-            select(User).where(User.id == user_id_val)
+    Raises:
+        HTTPException: 403 if user is not a customer.
+    """
+    # Check if user is a customer
+    if user.role != "customer":
+        raise HTTPException(
+            status_code=403, 
+            detail="Not authorized as customer. Your account is registered as a vendor."
         )
-        user = result.scalar_one_or_none()
-        
-        if not user:
-            raise HTTPException(status_code=404, detail="User not found")
-        
-        # Get customer profile
-        profile_result = await db.execute(
-            select(CustomerProfile).where(CustomerProfile.user_id == user.id)
+    
+    # Get customer profile
+    profile_result = await db.execute(
+        select(CustomerProfile).where(CustomerProfile.user_id == user.id)
+    )
+    profile = profile_result.scalar_one_or_none()
+    
+    # Auto-create profile if it doesn't exist (for backwards compatibility)
+    if not profile:
+        logger.info(f"Auto-creating customer profile for user {user.id}")
+        profile = CustomerProfile(
+            user_id=user.id,
+            current_address="Address not set"
         )
-        profile = profile_result.scalar_one_or_none()
-        
-        # Auto-create profile if it doesn't exist (for backwards compatibility)
-        if not profile:
-            profile = CustomerProfile(
-                user_id=user.id,
-                current_address="Address not set"
-            )
-            db.add(profile)
-            await db.commit()
-            await db.refresh(profile)
-        
-        return {"user": user, "profile": profile}
-    except jwt.ExpiredSignatureError:
-        print("Token expired")
-        raise HTTPException(status_code=401, detail="Token expired")
-    except Exception as e:
-        print(f"Token validation error: {str(e)}")
-        raise HTTPException(status_code=401, detail=f"Invalid token: {str(e)}")
+        db.add(profile)
+        await db.commit()
+        await db.refresh(profile)
+    
+    return {"user": user, "profile": profile}
 
 async def get_monthly_order_count(customer_id: str, vendor_id: str, db: AsyncSession) -> int:
     """Count non-cancelled orders for a customer-vendor pair in the current month."""
