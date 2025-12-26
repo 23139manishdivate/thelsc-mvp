@@ -3,4 +3,5 @@
 .env
 .env.example
 .vscode
-.cursor
+.cursor__pycache__/
+*.pyc
