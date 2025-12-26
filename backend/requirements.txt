@@ -5,8 +5,9 @@ asyncpg
 pydantic
 python-dotenv
 greenlet
-pyjwt
+pyjwt[crypto]
 aiosqlite
 passlib[bcrypt]
 resend
 pywebpush
+httpx

@@ -6,6 +6,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import Button from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
+import { useAuth } from '@/contexts/AuthContext';
 import {
     requestNotificationPermission,
     subscribeToPushNotifications,
@@ -48,6 +49,7 @@ function ToggleSwitch({ checked, onChange, disabled }: ToggleSwitchProps) {
 }
 
 export default function NotificationSettings() {
+    const { isAuthenticated, isLoading: authLoading } = useAuth();
     const [preferences, setPreferences] = useState<NotificationPreferences>({
         push_enabled: true,
         in_app_enabled: true,
@@ -89,22 +91,41 @@ export default function NotificationSettings() {
         }
     }, []);
 
-    // Load preferences
+    // Load preferences - only when authenticated
     useEffect(() => {
+        // Don't load if not authenticated or still loading auth
+        if (authLoading || !isAuthenticated) {
+            setIsLoading(false);
+            return;
+        }
+
+        let isMounted = true;
+
         const loadPreferences = async () => {
             try {
                 const prefs = await api.notifications.getPreferences();
-                setPreferences(prefs);
+                if (isMounted) {
+                    setPreferences(prefs);
+                }
             } catch (error) {
-                console.error('Failed to load preferences:', error);
+                // Only log error if component is still mounted and we're authenticated
+                if (isMounted && isAuthenticated) {
+                    console.error('Failed to load preferences:', error);
+                }
             } finally {
-                setIsLoading(false);
+                if (isMounted) {
+                    setIsLoading(false);
+                }
             }
         };
 
         loadPreferences();
         checkPushStatus();
-    }, [checkPushStatus]);
+
+        return () => {
+            isMounted = false;
+        };
+    }, [checkPushStatus, isAuthenticated, authLoading]);
 
     // Handle enabling push notifications
     const handleEnablePush = async () => {
@@ -112,7 +133,7 @@ export default function NotificationSettings() {
         try {
             // Request permission
             const permission = await requestNotificationPermission();
-            
+
             if (permission === 'denied') {
                 setPushStatus('denied');
                 toast.error('Notification permission denied. Please enable it in your browser settings.');
@@ -130,7 +151,7 @@ export default function NotificationSettings() {
 
             // Subscribe to push
             const subscription = await subscribeToPushNotifications(registration);
-            
+
             if (!subscription) {
                 toast.error('Failed to subscribe to push notifications. Push may not be configured on the server.');
                 return;
@@ -138,11 +159,11 @@ export default function NotificationSettings() {
 
             // Send subscription to backend
             const success = await sendSubscriptionToBackend(subscription);
-            
+
             if (success) {
                 setPushStatus('subscribed');
                 toast.success('Push notifications enabled successfully!');
-                
+
                 // Update preferences
                 await api.notifications.updatePreferences({ push_enabled: true });
                 setPreferences(prev => ({ ...prev, push_enabled: true }));
@@ -164,13 +185,13 @@ export default function NotificationSettings() {
             if (serviceWorkerRegistration) {
                 await unsubscribeFromPushNotifications(serviceWorkerRegistration);
             }
-            
+
             // Remove subscription from backend
             await api.push.unsubscribe();
-            
+
             setPushStatus('supported');
             toast.success('Push notifications disabled.');
-            
+
             // Update preferences
             await api.notifications.updatePreferences({ push_enabled: false });
             setPreferences(prev => ({ ...prev, push_enabled: false }));
@@ -319,6 +340,8 @@ export default function NotificationSettings() {
         </Card>
     );
 }
+
+
 
 
 

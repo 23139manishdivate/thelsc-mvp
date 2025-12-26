@@ -77,9 +77,7 @@ export default function ForgotPasswordPage() {
             <div className="w-full max-w-md animate-fade-in">
                 {/* Logo/Brand */}
                 <div className="text-center mb-8">
-                    <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-[hsl(var(--primary))] text-white mb-4">
-                        <UtensilsCrossed className="w-8 h-8" />
-                    </div>
+
                     <h1 className="text-3xl font-bold text-[hsl(var(--foreground))] font-[var(--font-display)]">
                         {t('auth.forgotPassword.title')}
                     </h1>

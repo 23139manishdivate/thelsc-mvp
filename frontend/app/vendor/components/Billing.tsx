@@ -7,8 +7,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import Badge, { getOrderStatusBadge } from '@/components/ui/badge';
 import { DollarSign, ShoppingBag, TrendingUp, Calendar } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function Billing() {
+    const { isSynced } = useAuth();
     const [filter, setFilter] = useState<'today' | '7days' | '30days'>('today');
     const [orders, setOrders] = useState<Order[]>([]);
     const [isLoading, setIsLoading] = useState(true);

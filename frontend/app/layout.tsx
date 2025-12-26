@@ -3,6 +3,7 @@ import { Rethink_Sans, Space_Grotesk, Manrope } from "next/font/google";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import "./globals.css";
+import { ClerkProvider } from "@clerk/nextjs";
 import { Providers } from "@/components/Providers";
 import { ServiceWorkerRegistration } from "./_components/service-worker-registration";
 
@@ -110,13 +111,19 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${manrope.variable} ${rethink.variable} ${spaceGrotesk.variable} ${GeistSans.variable} ${GeistMono.variable} antialiased font-sans`} suppressHydrationWarning>
-        <Providers>
-          {children}
-        </Providers>
-        <ServiceWorkerRegistration />
-      </body>
-    </html>
+    <ClerkProvider
+      signInUrl="/login"
+      signUpUrl="/register"
+      afterSignOutUrl="/"
+    >
+      <html lang="en" suppressHydrationWarning>
+        <body className={`${manrope.variable} ${rethink.variable} ${spaceGrotesk.variable} ${GeistSans.variable} ${GeistMono.variable} antialiased font-sans`} suppressHydrationWarning>
+          <Providers>
+            {children}
+          </Providers>
+          <ServiceWorkerRegistration />
+        </body>
+      </html>
+    </ClerkProvider>
   );
 }

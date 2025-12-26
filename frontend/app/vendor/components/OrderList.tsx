@@ -15,12 +15,14 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useAuth } from '@/contexts/AuthContext';
 
 import { getISTDateString } from '@/lib/dateUtils';
 
 type MealType = 'lunch' | 'dinner';
 
 export default function OrderList() {
+    const { isSynced } = useAuth();
     const [orders, setOrders] = useState<Order[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [selectedDate, setSelectedDate] = useState(getISTDateString());

@@ -7,6 +7,7 @@ from enum import Enum
 
 # Auth Schemas
 class RegisterRequest(BaseModel):
+    """Legacy registration request (kept for backwards compatibility)."""
     name: str
     email: str
     phone: str
@@ -14,13 +15,16 @@ class RegisterRequest(BaseModel):
     role: str  # 'customer' or 'vendor'
 
 class LoginRequest(BaseModel):
+    """Legacy login request (kept for backwards compatibility)."""
     email: str
     password: str
     role: Optional[str] = None  # Optional: 'customer' or 'vendor' for role-specific login
 
 class UserResponse(BaseModel):
+    """Standard user response schema."""
     id: UUID
-    phone: str
+    clerk_id: Optional[str] = None  # Clerk user ID (if using Clerk auth)
+    phone: Optional[str] = None  # Optional now that Clerk users may not have phone
     email: str
     role: str
     name: str
@@ -29,10 +33,52 @@ class UserResponse(BaseModel):
         from_attributes = True
 
 class LoginResponse(BaseModel):
+    """Legacy login response (kept for backwards compatibility)."""
     access_token: str
     token_type: str
     user: UserResponse
     role: str
+
+
+# ==================== CLERK AUTH SCHEMAS ====================
+
+class UserSyncRequest(BaseModel):
+    """
+    Request to sync a user from Clerk to local database.
+    Called after successful Clerk authentication.
+    """
+    email: str
+    name: str
+    role: Literal['customer', 'vendor']
+    phone: Optional[str] = None
+
+class UserSyncResponse(BaseModel):
+    """Response from user sync endpoint."""
+    id: str
+    clerk_id: str
+    email: str
+    name: str
+    phone: Optional[str] = None
+    role: str
+    is_new_user: bool = False
+
+    class Config:
+        from_attributes = True
+
+class ClerkUserResponse(BaseModel):
+    """User response for Clerk-authenticated requests."""
+    id: str
+    clerk_id: str
+    email: str
+    name: str
+    phone: Optional[str] = None
+    role: str
+
+    class Config:
+        from_attributes = True
+
+
+# ==================== PASSWORD RESET SCHEMAS (KEPT FOR RESEND) ====================
 
 class ForgotPasswordRequest(BaseModel):
     email: str

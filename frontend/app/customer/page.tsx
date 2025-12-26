@@ -15,8 +15,11 @@ export default function CustomerDashboard() {
     useEffect(() => {
         // Only check authentication after loading is complete
         if (!isLoading) {
-            if (!isAuthenticated || role !== 'customer') {
+            if (!isAuthenticated) {
                 router.push('/login');
+            } else if (role === 'vendor') {
+                // Vendors should be redirected to their dashboard
+                router.push('/vendor');
             }
         }
     }, [isAuthenticated, role, isLoading, router]);

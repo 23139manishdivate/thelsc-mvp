@@ -16,14 +16,14 @@ from ..schemas import (
 )
 from ..services.notification_service import NotificationService
 from ..utils.timezone import get_ist_now
+from ..utils.auth import get_current_user  # Use shared auth function
 from typing import List, Optional, Dict
 from datetime import datetime, date, timedelta
 from uuid import UUID
-import jwt
+import logging
 
 router = APIRouter(prefix="/vendor", tags=["Vendor"])
-
-from ..config import SECRET_KEY, ALGORITHM
+logger = logging.getLogger(__name__)
 
 # Valid order state transitions for vendors
 VENDOR_VALID_TRANSITIONS = {
@@ -31,54 +31,55 @@ VENDOR_VALID_TRANSITIONS = {
     'accepted': {'delivered', 'cancelled_by_vendor'},
 }
 
-async def get_current_vendor(Authorization: str = Header(...), db: AsyncSession = Depends(get_db)):
-    """Extract user from JWT token and verify they are a vendor."""
-    try:
-        token = Authorization.replace("Bearer ", "")
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id = payload.get("user_id")
-        role = payload.get("role")
+async def get_current_vendor(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+) -> Vendor:
+    """Get the current vendor from the authenticated user.
+    
+    Uses the shared get_current_user function which supports both:
+    - Clerk RS256 JWT tokens
+    - Legacy HS256 JWT tokens
+    
+    Args:
+        user: The authenticated user (from get_current_user dependency).
+        db: Database session.
         
-        if role != "vendor":
-            raise HTTPException(status_code=403, detail="Not authorized as vendor")
+    Returns:
+        Vendor: The vendor profile for the authenticated user.
         
-        # For SQLite, we must use the string directly as the ID column is String type
-        user_id_val = user_id
-        
-        result = await db.execute(
-            select(User).where(User.id == user_id_val)
+    Raises:
+        HTTPException: 403 if user is not a vendor.
+        HTTPException: 404 if vendor profile not found.
+    """
+    # Check if user is a vendor
+    if user.role != "vendor":
+        raise HTTPException(
+            status_code=403, 
+            detail="Not authorized as vendor. Your account is registered as a customer."
         )
-        user = result.scalar_one_or_none()
-        
-        if not user:
-            raise HTTPException(status_code=404, detail="User not found")
-        
-        # Get vendor profile
-        vendor_result = await db.execute(
-            select(Vendor).where(Vendor.user_id == user.id)
+    
+    # Get vendor profile
+    vendor_result = await db.execute(
+        select(Vendor).where(Vendor.user_id == user.id)
+    )
+    vendor = vendor_result.scalar_one_or_none()
+    
+    # Auto-create vendor profile if it doesn't exist (for backwards compatibility)
+    if not vendor:
+        logger.info(f"Auto-creating vendor profile for user {user.id}")
+        vendor = Vendor(
+            user_id=user.id,
+            business_name=user.name,  # Use user's name as default business name
+            address="Address not set",
+            service_areas=[],
+            is_active=False  # Inactive until profile is completed
         )
-        vendor = vendor_result.scalar_one_or_none()
-        
-        # Auto-create vendor profile if it doesn't exist (for backwards compatibility)
-        if not vendor:
-            vendor = Vendor(
-                user_id=user.id,
-                business_name=user.name,  # Use user's name as default business name
-                address="Address not set",
-                service_areas=[],
-                is_active=False  # Inactive until profile is completed
-            )
-            db.add(vendor)
-            await db.commit()
-            await db.refresh(vendor)
-        
-        return vendor
-    except jwt.ExpiredSignatureError:
-        raise HTTPException(status_code=401, detail="Token expired")
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=401, detail=f"Invalid token: {str(e)}")
+        db.add(vendor)
+        await db.commit()
+        await db.refresh(vendor)
+    
+    return vendor
 
 
 @router.post("/profile", response_model=VendorProfileResponse)

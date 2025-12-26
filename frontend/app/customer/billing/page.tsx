@@ -9,8 +9,10 @@ import Button from '@/components/ui/button';
 import { Receipt, Package, Sun, Moon, Calendar, IndianRupee, BarChart3, PieChart as PieChartIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { PieChart, Pie, Cell, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function BillingPage() {
+    const { isSynced } = useAuth();
     const [billing, setBilling] = useState<BillingResponse | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [mounted, setMounted] = useState(false);
@@ -18,9 +20,11 @@ export default function BillingPage() {
 
     useEffect(() => {
         setMounted(true);
-        loadData();
-        // Removed aggressive polling - billing data is static once delivered
-    }, []);
+        // Only load data once user is synced (token is available)
+        if (isSynced) {
+            loadData();
+        }
+    }, [isSynced]);
 
     const loadData = async () => {
         // Only show loading spinner on initial load
@@ -33,7 +37,18 @@ export default function BillingPage() {
             setBilling(billingData);
         } catch (error: any) {
             console.error('Error loading billing data:', error);
-            setError(error.response?.data?.detail || 'Failed to load billing data. Please try again.');
+            // Handle Pydantic validation errors (which come as an array)
+            const detail = error?.response?.data?.detail;
+            let errorMessage = 'Failed to load billing data. Please try again.';
+            if (typeof detail === 'string') {
+                errorMessage = detail;
+            } else if (Array.isArray(detail) && detail.length > 0) {
+                // Pydantic validation errors are arrays with {type, loc, msg, input}
+                errorMessage = detail.map((e: any) => e.msg || e.message || String(e)).join(', ');
+            } else if (error?.message) {
+                errorMessage = error.message;
+            }
+            setError(errorMessage);
         } finally {
             setIsLoading(false);
         }
