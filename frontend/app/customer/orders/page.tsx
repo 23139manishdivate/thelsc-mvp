@@ -284,28 +284,26 @@ export default function OrdersPage() {
                                             </div>
                                         </div>
 
-                                        {/* Cancel Button */}
+                                        {/* Cancel Button - Minimalistic & Tasteful */}
                                         {canCancelOrder(order) && (
-                                            <div className="flex justify-end">
-                                                <Button
-                                                    variant="outline"
-                                                    size="sm"
+                                            <div className="flex justify-end pt-2 border-t border-[hsl(var(--border))]/50">
+                                                <button
                                                     onClick={() => handleCancelClick(order)}
                                                     disabled={cancellingOrderId === order.id}
-                                                    className="text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
+                                                    className="group inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-zinc-500 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 transition-all duration-200 disabled:opacity-50"
                                                 >
                                                     {cancellingOrderId === order.id ? (
                                                         <>
-                                                            <div className="w-4 h-4 border-2 border-red-600 border-t-transparent rounded-full animate-spin mr-2" />
-                                                            Cancelling...
+                                                            <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                                                            <span>Cancelling...</span>
                                                         </>
                                                     ) : (
                                                         <>
-                                                            <X className="w-4 h-4 mr-2" />
-                                                            Cancel Order
+                                                            <X className="w-4 h-4 transition-transform group-hover:scale-110" />
+                                                            <span>Cancel</span>
                                                         </>
                                                     )}
-                                                </Button>
+                                                </button>
                                             </div>
                                         )}
                                     </CardContent>
@@ -339,7 +337,7 @@ export default function OrdersPage() {
                                         Keep Order
                                     </Button>
                                     <Button
-                                        variant="primary"
+                                        variant="destructive"
                                         onClick={confirmCancel}
                                         className="bg-red-600 hover:bg-red-700 w-full sm:w-auto"
                                     >
