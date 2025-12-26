@@ -66,19 +66,51 @@ const apiClient: AxiosInstance = axios.create({
     },
 });
 
+/**
+ * Token Getter Function
+ * 
+ * This function is called by the request interceptor to get the current auth token.
+ * It's set by the AuthContext to provide Clerk's token for API requests.
+ * 
+ * By default, it returns null (no authentication).
+ * The AuthContext sets this to use Clerk's getToken() function.
+ */
+let tokenGetter: (() => Promise<string | null>) | null = null;
+
+/**
+ * Set the token getter function
+ * Called by AuthContext with Clerk's getToken function
+ */
+export const setTokenGetter = (getter: () => Promise<string | null>) => {
+    tokenGetter = getter;
+};
+
+/**
+ * Clear the token getter function
+ * Called on logout
+ */
+export const clearTokenGetter = () => {
+    tokenGetter = null;
+};
+
 // Request interceptor to dynamically set baseURL and add JWT token
 apiClient.interceptors.request.use(
-    (config) => {
+    async (config) => {
         // Dynamically compute API URL on each request (important for mobile/network access)
         config.baseURL = getApiUrl();
 
-        // Add auth token if available
-        if (typeof window !== 'undefined') {
-            const token = localStorage.getItem('access_token');
-            if (token) {
-                config.headers.Authorization = `Bearer ${token}`;
+        // Get auth token from Clerk (via tokenGetter) if available
+        if (tokenGetter) {
+            try {
+                const token = await tokenGetter();
+                if (token) {
+                    config.headers.Authorization = `Bearer ${token}`;
+                }
+            } catch (error) {
+                console.warn('Failed to get auth token:', error);
             }
         }
+
         return config;
     },
     (error) => Promise.reject(error)
@@ -89,13 +121,9 @@ apiClient.interceptors.response.use(
     (response) => response,
     (error: AxiosError) => {
         if (error.response?.status === 401) {
-            // Token expired or invalid
-            if (typeof window !== 'undefined') {
-                localStorage.removeItem('access_token');
-                localStorage.removeItem('user');
-                localStorage.removeItem('role');
-                window.location.href = '/';
-            }
+            // Token expired or invalid - Clerk will handle re-authentication
+            // The ClerkProvider will redirect to sign-in if needed
+            console.warn('401 Unauthorized - Clerk will handle re-authentication');
         }
         // Return a rejected promise with the error object
         // This allows try/catch blocks to handle it
@@ -131,6 +159,50 @@ export const api = {
     registerVendor: async (data: RegisterVendorRequest): Promise<LoginResponse> => {
         const response = await apiClient.post<LoginResponse>('/auth/register-vendor', data);
         return response.data;
+    },
+
+    // ===== User Sync (Clerk) =====
+
+    users: {
+        /**
+         * Sync user from Clerk to local database
+         * Called after successful Clerk authentication
+         */
+        sync: async (data: { email: string; name: string; role: 'customer' | 'vendor'; phone?: string }): Promise<{
+            id: string;
+            clerk_id: string;
+            email: string;
+            name: string;
+            phone: string | null;
+            role: string;
+            is_new_user: boolean;
+        }> => {
+            const response = await apiClient.post('/users/sync', data);
+            return response.data;
+        },
+
+        /**
+         * Get current user profile (Clerk authenticated)
+         */
+        me: async (): Promise<{
+            id: string;
+            clerk_id: string;
+            email: string;
+            name: string;
+            phone: string | null;
+            role: string;
+        }> => {
+            const response = await apiClient.get('/users/me');
+            return response.data;
+        },
+
+        /**
+         * Check if an email is already registered
+         */
+        checkEmail: async (email: string): Promise<{ exists: boolean; has_clerk_id: boolean }> => {
+            const response = await apiClient.get(`/users/check-email/${encodeURIComponent(email)}`);
+            return response.data;
+        },
     },
 
     // ===== Vendor Endpoints =====

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
-import { LogOut, User, ChefHat, UtensilsCrossed, Receipt, ClipboardList } from 'lucide-react';
+import { LogOut, User, ChefHat, UtensilsCrossed, Receipt, ClipboardList, Loader2 } from 'lucide-react';
 import Button from './ui/button';
 import LanguageSwitcher from './LanguageSwitcher';
 import { NotificationBell } from './NotificationBell';
@@ -14,12 +14,28 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const t = useTranslations();
     const { isAuthenticated, role, user, logout } = useAuth();
     const [mobileNavOpen, setMobileNavOpen] = useState(false);
+    const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-    const handleLogout = () => {
-        logout();
+    const handleLogout = async () => {
         setMobileNavOpen(false);
-        window.location.href = '/';
+        setIsLoggingOut(true); // Show smooth logout overlay
+        // await the async logout - this clears Clerk session and redirects to '/'
+        await logout();
+        // No need for window.location.href - Clerk's signOut handles the redirect
     };
+
+    // Show a smooth fullscreen overlay during logout to prevent flicker
+    if (isLoggingOut) {
+        return (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-[hsl(var(--background))]">
+                <div className="text-center">
+                    <Loader2 className="w-10 h-10 animate-spin text-[hsl(var(--primary))] mx-auto mb-4" />
+                    <p className="text-lg font-medium text-[hsl(var(--foreground))]">Signing out...</p>
+                    <p className="text-sm text-[hsl(var(--muted-foreground))] mt-1">Please wait</p>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen bg-[hsl(var(--background))]">
