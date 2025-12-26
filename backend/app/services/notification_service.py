@@ -312,26 +312,53 @@ class NotificationService:
     # ==================== ORDER EVENT HELPERS ====================
     
     async def notify_new_order(
-        self,
-        order: Order,
-        vendor: Vendor,
-        customer: User
-    ) -> Optional[Notification]:
-        """Notify vendor of a new order from customer."""
-        return await self.create_notification(
+    self,
+    order: Order,
+    vendor: Vendor,
+    customer: User
+) -> Optional[Notification]:
+    """Notify vendor of a new order from customer."""
+
+    logger.warning("🔥 notify_new_order() CALLED for vendor=%s", vendor.user_id)
+
+    notification = await self.create_notification(
+        user_id=str(vendor.user_id),
+        notification_type='new_order',
+        title='New Order',
+        message=f"New {order.meal_type} order from {customer.name} - ₹{order.total_amount}",
+        data={
+            'order_id': str(order.id),
+            'customer_name': customer.name,
+            'meal_type': order.meal_type,
+            'total_amount': float(order.total_amount),
+            'item_count': len(order.items) if order.items else 0
+        },
+        is_critical=True
+    )
+
+    logger.warning("🔥 Notification CREATED in DB for vendor=%s", vendor.user_id)
+
+    # 🔥 TEMPORARY PUSH TEST (even if push logic exists elsewhere)
+    try:
+        logger.warning("🔥 ATTEMPTING WEB PUSH for vendor=%s", vendor.user_id)
+
+        # ⬇️ IMPORTANT:
+        # Replace `send_web_push_notification` ONLY IF your function name is different
+        await self.send_web_push_notification(
             user_id=str(vendor.user_id),
-            notification_type='new_order',
-            title='New Order',
-            message=f"New {order.meal_type} order from {customer.name} - ₹{order.total_amount}",
-            data={
-                'order_id': str(order.id),
-                'customer_name': customer.name,
-                'meal_type': order.meal_type,
-                'total_amount': float(order.total_amount),
-                'item_count': len(order.items) if order.items else 0
-            },
+            title=notification.title,
+            body=notification.message,
+            url=f"/vendor/orders/{order.id}",
             is_critical=True
         )
+
+        logger.warning("✅ WEB PUSH FUNCTION FINISHED for vendor=%s", vendor.user_id)
+
+    except Exception as e:
+        logger.error("❌ WEB PUSH FAILED for vendor=%s error=%s", vendor.user_id, str(e))
+
+    return notification
+
     
     async def notify_order_accepted(
         self,
