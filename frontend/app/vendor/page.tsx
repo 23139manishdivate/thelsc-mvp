@@ -17,21 +17,24 @@ export default function VendorDashboard() {
     const { isAuthenticated, role, isLoading } = useAuth();
     const router = useRouter();
     const searchParams = useSearchParams();
-    
+
     // Initialize activeTab from URL or default to 'kitchen'
     const getInitialTab = () => {
         const tabParam = searchParams.get('tab');
         const validTabs = ['kitchen', 'orders', 'billing'];
         return (tabParam && validTabs.includes(tabParam)) ? tabParam : 'kitchen';
     };
-    
+
     const [activeTab, setActiveTab] = useState<string>(getInitialTab);
 
     useEffect(() => {
         // Only check authentication after loading is complete
         if (!isLoading) {
-            if (!isAuthenticated || role !== 'vendor') {
+            if (!isAuthenticated) {
                 router.push('/vendor/login');
+            } else if (role === 'customer') {
+                // Customers should be redirected to their dashboard
+                router.push('/customer');
             }
         }
     }, [isAuthenticated, role, isLoading, router]);
@@ -41,7 +44,7 @@ export default function VendorDashboard() {
         const tabParam = searchParams.get('tab');
         const validTabs = ['kitchen', 'orders', 'billing'];
         const newTab = (tabParam && validTabs.includes(tabParam)) ? tabParam : 'kitchen';
-        
+
         // Only update if different to avoid unnecessary re-renders
         if (newTab !== activeTab) {
             setActiveTab(newTab);
@@ -104,8 +107,8 @@ export default function VendorDashboard() {
                     </p>
                 </div>
 
-                <Tabs 
-                    tabs={tabs} 
+                <Tabs
+                    tabs={tabs}
                     defaultTab={activeTab}
                     onChange={handleTabChange}
                 >

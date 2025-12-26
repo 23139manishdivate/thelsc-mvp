@@ -11,8 +11,10 @@ import Badge from '@/components/ui/badge';
 import { Plus, Edit, Save } from 'lucide-react';
 import CustomerDirectory from './CustomerDirectory';
 import AvailabilityManager from './AvailabilityManager';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function KitchenProfile() {
+    const { isSynced } = useAuth();
     const [profile, setProfile] = useState<Vendor | null>(null);
     const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
     const [isLoadingProfile, setIsLoadingProfile] = useState(true);

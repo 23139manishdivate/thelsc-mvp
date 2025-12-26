@@ -9,8 +9,10 @@ import MenuMatrix from './analytics/MenuMatrix';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DollarSign, ShoppingBag, TrendingUp, XCircle, Calendar, Activity } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function Analytics() {
+    const { isSynced } = useAuth();
     const [filter, setFilter] = useState<'today' | '7days' | '30days'>('30days');
     const [stats, setStats] = useState<VendorDashboardStats | null>(null);
     const [isLoading, setIsLoading] = useState(true);
