@@ -375,6 +375,117 @@ async def update_order_status(
         cancelled_at=order.cancelled_at
     )
 
+
+from pydantic import BaseModel
+
+
+class BulkOrderUpdate(BaseModel):
+    """Schema for bulk order status update."""
+    order_ids: List[str]
+    status: str  # 'accepted' or 'delivered'
+
+
+class BulkUpdateResponse(BaseModel):
+    """Response for bulk order update."""
+    updated_count: int
+    failed_count: int
+    failed_orders: List[dict]  # List of {order_id, reason}
+
+
+@router.post("/orders/bulk-update", response_model=BulkUpdateResponse)
+async def bulk_update_order_status(
+    update: BulkOrderUpdate,
+    vendor: Vendor = Depends(get_current_vendor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Bulk update order statuses.
+    
+    Supports:
+    - pending -> accepted (Accept All)
+    - accepted -> delivered (Deliver All)
+    
+    Returns count of successful and failed updates.
+    """
+    if update.status not in ('accepted', 'delivered'):
+        raise HTTPException(
+            status_code=400,
+            detail="Bulk update only supports 'accepted' or 'delivered' status"
+        )
+    
+    updated_count = 0
+    failed_orders = []
+    
+    # Get vendor user for notifications
+    vendor_user_result = await db.execute(
+        select(User).where(User.id == vendor.user_id)
+    )
+    vendor_user = vendor_user_result.scalar_one_or_none()
+    
+    notification_service = NotificationService(db)
+    
+    for order_id in update.order_ids:
+        try:
+            # Get the order
+            result = await db.execute(
+                select(Order)
+                .where(
+                    Order.id == order_id,
+                    Order.vendor_id == vendor.id
+                )
+                .options(
+                    selectinload(Order.items).selectinload(OrderItem.menu_item),
+                    selectinload(Order.customer)
+                )
+            )
+            order = result.scalar_one_or_none()
+            
+            if not order:
+                failed_orders.append({"order_id": order_id, "reason": "Order not found"})
+                continue
+            
+            # Validate transition
+            current_status = order.status
+            new_status = update.status
+            
+            # Check valid transitions
+            if new_status == 'accepted' and current_status != 'pending':
+                failed_orders.append({
+                    "order_id": order_id, 
+                    "reason": f"Cannot accept order with status '{current_status}'"
+                })
+                continue
+            
+            if new_status == 'delivered' and current_status != 'accepted':
+                failed_orders.append({
+                    "order_id": order_id, 
+                    "reason": f"Cannot deliver order with status '{current_status}'"
+                })
+                continue
+            
+            # Update status
+            order.status = new_status
+            
+            # Send notification
+            if new_status == 'accepted':
+                await notification_service.notify_order_accepted(order, vendor)
+            elif new_status == 'delivered':
+                await notification_service.notify_order_delivered(order, vendor)
+            
+            updated_count += 1
+            
+        except Exception as e:
+            logger.error(f"Error updating order {order_id}: {e}")
+            failed_orders.append({"order_id": order_id, "reason": str(e)})
+    
+    await db.commit()
+    
+    return BulkUpdateResponse(
+        updated_count=updated_count,
+        failed_count=len(failed_orders),
+        failed_orders=failed_orders
+    )
+
+
 @router.get("/billing", response_model=BillingResponse)
 async def get_billing(
     vendor: Vendor = Depends(get_current_vendor),
