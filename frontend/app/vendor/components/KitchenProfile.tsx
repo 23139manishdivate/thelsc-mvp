@@ -9,7 +9,6 @@ import Modal from '@/components/ui/modal';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import Badge from '@/components/ui/badge';
 import { Plus, Edit, Save } from 'lucide-react';
-import CustomerDirectory from './CustomerDirectory';
 import AvailabilityManager from './AvailabilityManager';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -317,16 +316,6 @@ export default function KitchenProfile() {
 
             {/* Availability Section */}
             <AvailabilityManager />
-
-            {/* My Customers Section */}
-            <Card>
-                <CardHeader>
-                    <CardTitle>My Customers</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <CustomerDirectory />
-                </CardContent>
-            </Card>
 
             {/* Menu Item Modal */}
             <Modal

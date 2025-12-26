@@ -1,25 +1,46 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { format } from 'date-fns';
 import api from '@/lib/api';
 import type { Order, OrderStatus, UpdateOrderStatusRequest } from '@/lib/types';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
-import Button from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import Badge, { getOrderStatusBadge } from '@/components/ui/badge';
 import Input from '@/components/ui/input';
-import { Calendar, Package, UserX, CheckCircle, Truck, XCircle } from 'lucide-react';
+import { Calendar } from '@/components/ui/calendar';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
+    Calendar as CalendarIcon,
+    Package,
+    UserX,
+    CheckCircle,
+    Truck,
+    XCircle,
+    Search,
+    Download,
+    CheckSquare,
+    Square,
+    Filter,
+    Clock,
+    IndianRupee,
+    RefreshCw,
+    ChevronDown
+} from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-
 import { getISTDateString } from '@/lib/dateUtils';
+import { cn } from '@/lib/utils';
 
 type MealType = 'lunch' | 'dinner';
+type StatusFilter = 'all' | 'pending' | 'accepted' | 'delivered' | 'cancelled';
+
+interface QuickStats {
+    pending: number;
+    accepted: number;
+    delivered: number;
+    cancelled: number;
+    totalRevenue: number;
+}
 
 export default function OrderList() {
     const { isSynced } = useAuth();
@@ -31,6 +52,13 @@ export default function OrderList() {
     const [showCancelDialog, setShowCancelDialog] = useState(false);
     const [orderToCancel, setOrderToCancel] = useState<Order | null>(null);
     const [cancellationReason, setCancellationReason] = useState('');
+
+    // New state for enhanced features
+    const [searchQuery, setSearchQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+    const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
+    const [isBulkUpdating, setIsBulkUpdating] = useState(false);
+    const [calendarOpen, setCalendarOpen] = useState(false);
 
     useEffect(() => {
         loadOrders();
@@ -49,6 +77,60 @@ export default function OrderList() {
             setIsLoading(false);
         }
     };
+
+    // Calculate quick stats
+    const quickStats = useMemo((): QuickStats => {
+        const mealOrders = orders.filter(o => o.meal_type === selectedMealType);
+        return {
+            pending: mealOrders.filter(o => o.status === 'pending').length,
+            accepted: mealOrders.filter(o => o.status === 'accepted').length,
+            delivered: mealOrders.filter(o => o.status === 'delivered').length,
+            cancelled: mealOrders.filter(o =>
+                o.status === 'cancelled_by_customer' || o.status === 'cancelled_by_vendor'
+            ).length,
+            totalRevenue: mealOrders
+                .filter(o => o.status !== 'cancelled_by_customer' && o.status !== 'cancelled_by_vendor')
+                .reduce((sum, o) => sum + Number(o.total_amount || 0), 0)
+        };
+    }, [orders, selectedMealType]);
+
+    // Filter orders based on meal type, search, and status
+    const filteredOrders = useMemo(() => {
+        let result = orders.filter(order => order.meal_type === selectedMealType);
+
+        // Apply search filter
+        if (searchQuery.trim()) {
+            const query = searchQuery.toLowerCase();
+            result = result.filter(order =>
+                order.customer_name?.toLowerCase().includes(query) ||
+                order.id.toLowerCase().includes(query)
+            );
+        }
+
+        // Apply status filter
+        if (statusFilter !== 'all') {
+            if (statusFilter === 'cancelled') {
+                result = result.filter(o =>
+                    o.status === 'cancelled_by_customer' || o.status === 'cancelled_by_vendor'
+                );
+            } else {
+                result = result.filter(o => o.status === statusFilter);
+            }
+        }
+
+        return result;
+    }, [orders, selectedMealType, searchQuery, statusFilter]);
+
+    // Get actionable orders for bulk actions
+    const pendingOrders = useMemo(() =>
+        filteredOrders.filter(o => o.status === 'pending'),
+        [filteredOrders]
+    );
+
+    const acceptedOrders = useMemo(() =>
+        filteredOrders.filter(o => o.status === 'accepted'),
+        [filteredOrders]
+    );
 
     const handleStatusUpdate = async (orderId: string, newStatus: OrderStatus) => {
         setUpdatingOrderId(orderId);
@@ -73,6 +155,111 @@ export default function OrderList() {
         }
     };
 
+    // Bulk actions
+    const handleBulkAccept = async () => {
+        const orderIds = selectedOrderIds.size > 0
+            ? Array.from(selectedOrderIds).filter(id =>
+                orders.find(o => o.id === id)?.status === 'pending'
+            )
+            : pendingOrders.map(o => o.id);
+
+        if (orderIds.length === 0) {
+            alert('No pending orders to accept');
+            return;
+        }
+
+        setIsBulkUpdating(true);
+        try {
+            const result = await api.vendor.bulkUpdateOrderStatus(orderIds, 'accepted');
+            if (result.failed_count > 0) {
+                alert(`Accepted ${result.updated_count} orders. ${result.failed_count} failed.`);
+            }
+            await loadOrders();
+            setSelectedOrderIds(new Set());
+        } catch (error: any) {
+            console.error('Bulk accept error:', error);
+            alert(error?.response?.data?.detail || 'Failed to accept orders');
+        } finally {
+            setIsBulkUpdating(false);
+        }
+    };
+
+    const handleBulkDeliver = async () => {
+        const orderIds = selectedOrderIds.size > 0
+            ? Array.from(selectedOrderIds).filter(id =>
+                orders.find(o => o.id === id)?.status === 'accepted'
+            )
+            : acceptedOrders.map(o => o.id);
+
+        if (orderIds.length === 0) {
+            alert('No accepted orders to deliver');
+            return;
+        }
+
+        setIsBulkUpdating(true);
+        try {
+            const result = await api.vendor.bulkUpdateOrderStatus(orderIds, 'delivered');
+            if (result.failed_count > 0) {
+                alert(`Delivered ${result.updated_count} orders. ${result.failed_count} failed.`);
+            }
+            await loadOrders();
+            setSelectedOrderIds(new Set());
+        } catch (error: any) {
+            console.error('Bulk deliver error:', error);
+            alert(error?.response?.data?.detail || 'Failed to deliver orders');
+        } finally {
+            setIsBulkUpdating(false);
+        }
+    };
+
+    // Selection handlers
+    const toggleOrderSelection = (orderId: string) => {
+        const newSelected = new Set(selectedOrderIds);
+        if (newSelected.has(orderId)) {
+            newSelected.delete(orderId);
+        } else {
+            newSelected.add(orderId);
+        }
+        setSelectedOrderIds(newSelected);
+    };
+
+    const toggleSelectAll = () => {
+        const selectableOrders = filteredOrders.filter(o =>
+            o.status === 'pending' || o.status === 'accepted'
+        );
+        if (selectedOrderIds.size === selectableOrders.length && selectableOrders.length > 0) {
+            setSelectedOrderIds(new Set());
+        } else {
+            setSelectedOrderIds(new Set(selectableOrders.map(o => o.id)));
+        }
+    };
+
+    // Export to CSV
+    const exportToCSV = () => {
+        const headers = ['Order ID', 'Customer Name', 'Meal Type', 'Status', 'Amount', 'Order Time'];
+        const rows = filteredOrders.map(order => [
+            order.id,
+            order.customer_name || 'Unknown',
+            order.meal_type,
+            order.status,
+            `₹${Number(order.total_amount || 0).toFixed(2)}`,
+            new Date(order.order_date).toLocaleString('en-IN')
+        ]);
+
+        const csvContent = [
+            headers.join(','),
+            ...rows.map(row => row.map(cell => `"${cell}"`).join(','))
+        ].join('\n');
+
+        const blob = new Blob([csvContent], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `orders_${selectedDate}_${selectedMealType}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+
     const handleCancelClick = (order: Order) => {
         setOrderToCancel(order);
         setShowCancelDialog(true);
@@ -84,66 +271,330 @@ export default function OrderList() {
         }
     };
 
-    const getStatusColor = (status: string) => {
-        switch (status) {
-            case 'pending':
-                return 'text-yellow-600';
-            case 'accepted':
-                return 'text-blue-600';
-            case 'delivered':
-                return 'text-green-600';
-            case 'cancelled_by_customer':
-            case 'cancelled_by_vendor':
-                return 'text-red-600';
-            default:
-                return 'text-gray-600';
+    const selectableOrdersCount = filteredOrders.filter(o =>
+        o.status === 'pending' || o.status === 'accepted'
+    ).length;
+
+    // Format date for display
+    const formatDateDisplay = (dateStr: string) => {
+        const date = new Date(dateStr);
+        const today = new Date();
+        const yesterday = new Date(today);
+        yesterday.setDate(yesterday.getDate() - 1);
+        const tomorrow = new Date(today);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+
+        const dateOnly = (d: Date) => d.toISOString().split('T')[0];
+
+        if (dateOnly(date) === dateOnly(today)) return 'Today';
+        if (dateOnly(date) === dateOnly(yesterday)) return 'Yesterday';
+        if (dateOnly(date) === dateOnly(tomorrow)) return 'Tomorrow';
+
+        return format(date, 'EEE, d MMM');
+    };
+
+    // Handle date selection from calendar
+    const handleDateSelect = (date: Date | undefined) => {
+        if (date) {
+            const dateStr = format(date, 'yyyy-MM-dd');
+            setSelectedDate(dateStr);
+            setCalendarOpen(false);
         }
     };
 
-    const filteredOrders = orders.filter(order => order.meal_type === selectedMealType);
-
     return (
         <div className="space-y-6">
-            <Card>
-                <CardContent className="pt-6">
-                    <div className="flex items-center gap-4">
-                        <Calendar className="w-5 h-5 text-[hsl(var(--muted-foreground))]" />
-                        <input
-                            type="date"
-                            aria-label="Select date"
-                            value={selectedDate}
-                            onChange={(e) => setSelectedDate(e.target.value)}
-                            className="px-3 py-2 rounded-lg border-2 border-[hsl(var(--border))] focus:border-[hsl(var(--primary))] focus:ring-2 focus:ring-[hsl(var(--primary))] focus:ring-opacity-20 transition-all"
-                        />
-                        <Button size="sm" onClick={loadOrders} disabled={isLoading}>
-                            Refresh
-                        </Button>
-                    </div>
-                </CardContent>
-            </Card>
+            {/* Unified Control Bar */}
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-zinc-900/80 via-zinc-900/60 to-zinc-800/40 border border-white/10 backdrop-blur-xl shadow-2xl">
+                {/* Subtle gradient overlay */}
+                <div className="absolute inset-0 bg-gradient-to-r from-emerald-500/5 via-transparent to-amber-500/5 pointer-events-none" />
 
-            <div className="flex gap-2">
-                <Button
-                    variant={selectedMealType === 'lunch' ? 'primary' : 'outline'}
-                    onClick={() => setSelectedMealType('lunch')}
-                    className="flex-1"
-                >
-                    Lunch Orders ({orders.filter(o => o.meal_type === 'lunch').length})
-                </Button>
-                <Button
-                    variant={selectedMealType === 'dinner' ? 'primary' : 'outline'}
-                    onClick={() => setSelectedMealType('dinner')}
-                    className="flex-1"
-                >
-                    Dinner Orders ({orders.filter(o => o.meal_type === 'dinner').length})
-                </Button>
+                <div className="relative p-4">
+                    <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+
+                        {/* Left Group: Date & Meal Type */}
+                        <div className="flex flex-col md:flex-row gap-3 w-full xl:w-auto">
+                            {/* Date Picker */}
+                            <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+                                <PopoverTrigger asChild>
+                                    <Button
+                                        variant="outline"
+                                        className={cn(
+                                            "h-11 justify-start text-left font-normal w-full md:w-[240px] bg-zinc-900/50 border-zinc-700 hover:bg-zinc-800 hover:text-white rounded-2xl",
+                                            !selectedDate && "text-muted-foreground"
+                                        )}
+                                    >
+                                        <CalendarIcon className="mr-2 h-4 w-4 text-emerald-500" />
+                                        <span className="flex-1 truncate">
+                                            {selectedDate
+                                                ? format(new Date(selectedDate), 'PPP')
+                                                : <span>Pick a date</span>
+                                            }
+                                        </span>
+                                        <ChevronDown className="ml-2 h-4 w-4 opacity-50" />
+                                    </Button>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-auto p-0 bg-zinc-900 border-zinc-800" align="start">
+                                    <Calendar
+                                        mode="single"
+                                        selected={selectedDate ? new Date(selectedDate) : undefined}
+                                        onSelect={handleDateSelect}
+                                        initialFocus
+                                        className="rounded-md border-zinc-800"
+                                    />
+                                </PopoverContent>
+                            </Popover>
+
+                            {/* Meal Type Toggle */}
+                            <div className="flex bg-zinc-950/50 p-1.5 rounded-2xl border border-zinc-800 w-full md:w-auto h-11 items-center">
+                                <button
+                                    onClick={() => setSelectedMealType('lunch')}
+                                    className={cn(
+                                        "flex-1 md:flex-none px-4 py-1.5 rounded-xl text-sm font-medium transition-all flex items-center justify-center gap-2",
+                                        selectedMealType === 'lunch'
+                                            ? "bg-emerald-500/10 text-emerald-500 shadow-sm border border-emerald-500/20"
+                                            : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/50"
+                                    )}
+                                >
+                                    <span>☀️</span>
+                                    <span>Lunch</span>
+                                    <span className={cn(
+                                        "ml-1 text-[10px] px-1.5 py-0.5 rounded-full",
+                                        selectedMealType === 'lunch' ? "bg-emerald-500/20" : "bg-zinc-800"
+                                    )}>
+                                        {orders.filter(o => o.meal_type === 'lunch').length}
+                                    </span>
+                                </button>
+                                <div className="w-px h-5 bg-zinc-800 mx-1" />
+                                <button
+                                    onClick={() => setSelectedMealType('dinner')}
+                                    className={cn(
+                                        "flex-1 md:flex-none px-4 py-1.5 rounded-xl text-sm font-medium transition-all flex items-center justify-center gap-2",
+                                        selectedMealType === 'dinner'
+                                            ? "bg-amber-500/10 text-amber-500 shadow-sm border border-amber-500/20"
+                                            : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/50"
+                                    )}
+                                >
+                                    <span>🌙</span>
+                                    <span>Dinner</span>
+                                    <span className={cn(
+                                        "ml-1 text-[10px] px-1.5 py-0.5 rounded-full",
+                                        selectedMealType === 'dinner' ? "bg-amber-500/20" : "bg-zinc-800"
+                                    )}>
+                                        {orders.filter(o => o.meal_type === 'dinner').length}
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Right Group: Actions */}
+                        <div className="flex items-center gap-2 w-full xl:w-auto overflow-x-auto pb-1 xl:pb-0">
+                            {pendingOrders.length > 0 && (
+                                <Button
+                                    onClick={handleBulkAccept}
+                                    disabled={isBulkUpdating}
+                                    className="h-11 bg-blue-600 hover:bg-blue-500 text-white border-0 gap-2 whitespace-nowrap rounded-2xl"
+                                >
+                                    <CheckCircle className="w-4 h-4" />
+                                    Accept All
+                                    <Badge variant="secondary" className="bg-white/20 hover:bg-white/30 text-white ml-1">
+                                        {selectedOrderIds.size > 0 ? selectedOrderIds.size : pendingOrders.length}
+                                    </Badge>
+                                </Button>
+                            )}
+
+                            {acceptedOrders.length > 0 && (
+                                <Button
+                                    onClick={handleBulkDeliver}
+                                    disabled={isBulkUpdating}
+                                    className="h-11 bg-emerald-600 hover:bg-emerald-500 text-white border-0 gap-2 whitespace-nowrap rounded-2xl"
+                                >
+                                    <Truck className="w-4 h-4" />
+                                    Deliver All
+                                    <Badge variant="secondary" className="bg-white/20 hover:bg-white/30 text-white ml-1">
+                                        {selectedOrderIds.size > 0 ? selectedOrderIds.size : acceptedOrders.length}
+                                    </Badge>
+                                </Button>
+                            )}
+
+                            <div className="w-px h-8 bg-zinc-800 mx-2 hidden xl:block" />
+
+                            <Button
+                                variant="outline"
+                                onClick={loadOrders}
+                                disabled={isLoading}
+                                className="h-11 w-11 p-0 border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:text-white shrink-0 rounded-2xl"
+                                title="Refresh orders"
+                            >
+                                <RefreshCw className={cn("w-4 h-4", isLoading && "animate-spin")} />
+                            </Button>
+
+                            <Button
+                                variant="outline"
+                                onClick={exportToCSV}
+                                disabled={filteredOrders.length === 0}
+                                className="h-11 border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:text-white gap-2 rounded-2xl"
+                            >
+                                <Download className="w-4 h-4" />
+                                <span className="hidden sm:inline">Export</span>
+                            </Button>
+                        </div>
+                    </div>
+                </div>
             </div>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle className="capitalize">
-                        {selectedMealType} Orders - {new Date(selectedDate).toLocaleDateString('en-IN', { dateStyle: 'long' })}
-                    </CardTitle>
+            {/* Quick Stats Bar - Premium Glass Cards */}
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                <button
+                    onClick={() => setStatusFilter(statusFilter === 'pending' ? 'all' : 'pending')}
+                    className={`relative overflow-hidden p-4 rounded-2xl border transition-all group ${statusFilter === 'pending'
+                        ? 'border-yellow-500/50 bg-yellow-500/10'
+                        : 'border-white/10 bg-zinc-900/30 hover:border-yellow-500/30 hover:bg-yellow-500/5'
+                        }`}
+                >
+                    <div className="flex items-center gap-2">
+                        <div className="p-1.5 rounded-lg bg-yellow-500/20">
+                            <Clock className="w-4 h-4 text-yellow-400" />
+                        </div>
+                        <span className="text-xs font-medium text-white/60 uppercase tracking-wider">Pending</span>
+                    </div>
+                    <p className="text-3xl font-bold text-yellow-400 mt-2">{quickStats.pending}</p>
+                </button>
+
+                <button
+                    onClick={() => setStatusFilter(statusFilter === 'accepted' ? 'all' : 'accepted')}
+                    className={`relative overflow-hidden p-4 rounded-2xl border transition-all group ${statusFilter === 'accepted'
+                        ? 'border-blue-500/50 bg-blue-500/10'
+                        : 'border-white/10 bg-zinc-900/30 hover:border-blue-500/30 hover:bg-blue-500/5'
+                        }`}
+                >
+                    <div className="flex items-center gap-2">
+                        <div className="p-1.5 rounded-lg bg-blue-500/20">
+                            <CheckCircle className="w-4 h-4 text-blue-400" />
+                        </div>
+                        <span className="text-xs font-medium text-white/60 uppercase tracking-wider">Accepted</span>
+                    </div>
+                    <p className="text-3xl font-bold text-blue-400 mt-2">{quickStats.accepted}</p>
+                </button>
+
+                <button
+                    onClick={() => setStatusFilter(statusFilter === 'delivered' ? 'all' : 'delivered')}
+                    className={`relative overflow-hidden p-4 rounded-2xl border transition-all group ${statusFilter === 'delivered'
+                        ? 'border-emerald-500/50 bg-emerald-500/10'
+                        : 'border-white/10 bg-zinc-900/30 hover:border-emerald-500/30 hover:bg-emerald-500/5'
+                        }`}
+                >
+                    <div className="flex items-center gap-2">
+                        <div className="p-1.5 rounded-lg bg-emerald-500/20">
+                            <Truck className="w-4 h-4 text-emerald-400" />
+                        </div>
+                        <span className="text-xs font-medium text-white/60 uppercase tracking-wider">Delivered</span>
+                    </div>
+                    <p className="text-3xl font-bold text-emerald-400 mt-2">{quickStats.delivered}</p>
+                </button>
+
+                <button
+                    onClick={() => setStatusFilter(statusFilter === 'cancelled' ? 'all' : 'cancelled')}
+                    className={`relative overflow-hidden p-4 rounded-2xl border transition-all group ${statusFilter === 'cancelled'
+                        ? 'border-red-500/50 bg-red-500/10'
+                        : 'border-white/10 bg-zinc-900/30 hover:border-red-500/30 hover:bg-red-500/5'
+                        }`}
+                >
+                    <div className="flex items-center gap-2">
+                        <div className="p-1.5 rounded-lg bg-red-500/20">
+                            <XCircle className="w-4 h-4 text-red-400" />
+                        </div>
+                        <span className="text-xs font-medium text-white/60 uppercase tracking-wider">Cancelled</span>
+                    </div>
+                    <p className="text-3xl font-bold text-red-400 mt-2">{quickStats.cancelled}</p>
+                </button>
+
+                <div className="relative overflow-hidden p-4 rounded-2xl border border-white/10 bg-gradient-to-br from-emerald-900/20 via-zinc-900/30 to-amber-900/20">
+                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-emerald-500/5 via-transparent to-amber-500/5" />
+                    <div className="relative">
+                        <div className="flex items-center gap-2">
+                            <div className="p-1.5 rounded-lg bg-gradient-to-r from-emerald-500/20 to-amber-500/20">
+                                <IndianRupee className="w-4 h-4 text-emerald-400" />
+                            </div>
+                            <span className="text-xs font-medium text-white/60 uppercase tracking-wider">Revenue</span>
+                        </div>
+                        <p className="text-3xl font-bold bg-gradient-to-r from-emerald-400 to-amber-400 bg-clip-text text-transparent mt-2">
+                            ₹{quickStats.totalRevenue.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            {/* Search and Filters - Premium Dark Design */}
+            <div className="overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/30 backdrop-blur-sm">
+                <div className="p-4">
+                    <div className="flex flex-col sm:flex-row gap-3">
+                        {/* Search */}
+                        <div className="relative flex-1">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40" />
+                            <input
+                                type="text"
+                                placeholder="Search by customer name or order ID..."
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-white/10 bg-white/5 placeholder:text-white/30 text-white focus:border-emerald-500/50 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none transition-all text-sm"
+                            />
+                        </div>
+
+                        {/* Clear Filters */}
+                        {(searchQuery || statusFilter !== 'all') && (
+                            <button
+                                onClick={() => {
+                                    setSearchQuery('');
+                                    setStatusFilter('all');
+                                }}
+                                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-white/60 hover:text-white text-sm font-medium transition-all"
+                            >
+                                <XCircle className="w-4 h-4" />
+                                Clear Filters
+                            </button>
+                        )}
+                    </div>
+
+                    {/* Active Filter Indicator */}
+                    {statusFilter !== 'all' && (
+                        <div className="mt-3 flex items-center gap-2">
+                            <span className="text-xs text-white/40">Filtering by:</span>
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${statusFilter === 'pending' ? 'bg-yellow-500/20 text-yellow-400' :
+                                statusFilter === 'accepted' ? 'bg-blue-500/20 text-blue-400' :
+                                    statusFilter === 'delivered' ? 'bg-emerald-500/20 text-emerald-400' :
+                                        'bg-red-500/20 text-red-400'
+                                }`}>
+                                {statusFilter.charAt(0).toUpperCase() + statusFilter.slice(1)}
+                            </span>
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            {/* Orders Table */}
+            <Card className="rounded-2xl overflow-hidden">
+                <CardHeader className="pb-3">
+                    <div className="flex items-center justify-between">
+                        <CardTitle className="capitalize">
+                            {selectedMealType} Orders - {new Date(selectedDate).toLocaleDateString('en-IN', { dateStyle: 'long' })}
+                        </CardTitle>
+                        {selectableOrdersCount > 0 && (
+                            <div className="flex items-center gap-2 text-sm text-[hsl(var(--muted-foreground))]">
+                                <span className="hidden sm:inline">
+                                    {selectedOrderIds.size > 0
+                                        ? `${selectedOrderIds.size} selected`
+                                        : 'Select orders for bulk actions'}
+                                </span>
+                                <kbd className="hidden md:inline-flex px-2 py-1 text-xs bg-[hsl(var(--muted))] rounded">
+                                    ⌘A select all
+                                </kbd>
+                                <kbd className="hidden md:inline-flex px-2 py-1 text-xs bg-[hsl(var(--muted))] rounded">
+                                    Esc clear
+                                </kbd>
+                            </div>
+                        )}
+                    </div>
                 </CardHeader>
                 <CardContent>
                     {isLoading ? (
@@ -154,13 +605,32 @@ export default function OrderList() {
                     ) : filteredOrders.length === 0 ? (
                         <div className="py-12 text-center text-[hsl(var(--muted-foreground))]">
                             <Package className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                            <p>No {selectedMealType} orders for this date</p>
+                            <p>
+                                {searchQuery || statusFilter !== 'all'
+                                    ? 'No orders match your filters'
+                                    : `No ${selectedMealType} orders for this date`}
+                            </p>
                         </div>
                     ) : (
                         <div className="overflow-x-auto">
                             <table className="w-full">
                                 <thead>
                                     <tr className="border-b border-[hsl(var(--border))]">
+                                        <th className="text-left py-3 px-2 w-10">
+                                            {selectableOrdersCount > 0 && (
+                                                <button
+                                                    onClick={toggleSelectAll}
+                                                    className="p-1 hover:bg-[hsl(var(--muted))] rounded transition-colors"
+                                                    title="Select all"
+                                                >
+                                                    {selectedOrderIds.size === selectableOrdersCount && selectableOrdersCount > 0 ? (
+                                                        <CheckSquare className="w-5 h-5 text-[hsl(var(--primary))]" />
+                                                    ) : (
+                                                        <Square className="w-5 h-5 text-[hsl(var(--muted-foreground))]" />
+                                                    )}
+                                                </button>
+                                            )}
+                                        </th>
                                         <th className="text-left py-3 px-4 text-sm font-semibold text-[hsl(var(--foreground))]">
                                             Order ID
                                         </th>
@@ -179,90 +649,112 @@ export default function OrderList() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {filteredOrders.map((order) => (
-                                        <tr
-                                            key={order.id}
-                                            className="border-b border-[hsl(var(--border))] hover:bg-[hsl(var(--muted))]/50 transition-colors"
-                                        >
-                                            <td className="py-3 px-4 text-sm text-[hsl(var(--muted-foreground))]">
-                                                {order.id.substring(0, 8)}...
-                                            </td>
-                                            <td className="py-3 px-4">
-                                                <div>
-                                                    <p className="text-sm font-medium text-[hsl(var(--foreground))]">
-                                                        {order.customer_name || 'Unknown'}
-                                                    </p>
-                                                    <p className="text-xs text-[hsl(var(--muted-foreground))]">
-                                                        {new Date(order.order_date).toLocaleTimeString('en-IN', {
-                                                            hour: '2-digit',
-                                                            minute: '2-digit'
-                                                        })}
-                                                    </p>
-                                                </div>
-                                            </td>
-                                            <td className="py-3 px-4">
-                                                <span className="text-sm capitalize text-[hsl(var(--foreground))]">
-                                                    {order.meal_type}
-                                                </span>
-                                            </td>
-                                            <td className="py-3 px-4">
-                                                {updatingOrderId === order.id ? (
-                                                    <div className="w-5 h-5 border-2 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin" />
-                                                ) : order.status === 'cancelled_by_customer' || order.status === 'cancelled_by_vendor' ? (
-                                                    <div className="flex items-center gap-2">
-                                                        <Badge variant="error" className="text-xs">
-                                                            {order.status === 'cancelled_by_customer' ? 'CANCELLED BY CUSTOMER' : 'CANCELLED BY VENDOR'}
-                                                        </Badge>
-                                                        <div className="flex items-center gap-1 text-xs text-red-600 dark:text-red-400" title={order.status === 'cancelled_by_customer' ? 'Cancelled by customer' : 'Cancelled by vendor'}>
-                                                            <UserX className="w-4 h-4" />
+                                    {filteredOrders.map((order) => {
+                                        const isSelectable = order.status === 'pending' || order.status === 'accepted';
+                                        const isSelected = selectedOrderIds.has(order.id);
+
+                                        return (
+                                            <tr
+                                                key={order.id}
+                                                className={`border-b border-[hsl(var(--border))] hover:bg-[hsl(var(--muted))]/50 transition-colors ${isSelected ? 'bg-[hsl(var(--primary))]/5' : ''
+                                                    }`}
+                                            >
+                                                <td className="py-3 px-2">
+                                                    {isSelectable && (
+                                                        <button
+                                                            onClick={() => toggleOrderSelection(order.id)}
+                                                            className="p-1 hover:bg-[hsl(var(--muted))] rounded transition-colors"
+                                                        >
+                                                            {isSelected ? (
+                                                                <CheckSquare className="w-5 h-5 text-[hsl(var(--primary))]" />
+                                                            ) : (
+                                                                <Square className="w-5 h-5 text-[hsl(var(--muted-foreground))]" />
+                                                            )}
+                                                        </button>
+                                                    )}
+                                                </td>
+                                                <td className="py-3 px-4 text-sm text-[hsl(var(--muted-foreground))]">
+                                                    <code className="bg-[hsl(var(--muted))] px-1.5 py-0.5 rounded text-xs">
+                                                        {order.id.substring(0, 8)}...
+                                                    </code>
+                                                </td>
+                                                <td className="py-3 px-4">
+                                                    <div>
+                                                        <p className="text-sm font-medium text-[hsl(var(--foreground))]">
+                                                            {order.customer_name || 'Unknown'}
+                                                        </p>
+                                                        <p className="text-xs text-[hsl(var(--muted-foreground))]">
+                                                            {new Date(order.order_date).toLocaleTimeString('en-IN', {
+                                                                hour: '2-digit',
+                                                                minute: '2-digit'
+                                                            })}
+                                                        </p>
+                                                    </div>
+                                                </td>
+                                                <td className="py-3 px-4">
+                                                    <span className="text-sm capitalize text-[hsl(var(--foreground))]">
+                                                        {order.meal_type}
+                                                    </span>
+                                                </td>
+                                                <td className="py-3 px-4">
+                                                    {updatingOrderId === order.id || (isBulkUpdating && isSelected) ? (
+                                                        <div className="w-5 h-5 border-2 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin" />
+                                                    ) : order.status === 'cancelled_by_customer' || order.status === 'cancelled_by_vendor' ? (
+                                                        <div className="flex items-center gap-2">
+                                                            <Badge variant="error" className="text-xs">
+                                                                {order.status === 'cancelled_by_customer' ? 'BY CUSTOMER' : 'BY VENDOR'}
+                                                            </Badge>
+                                                            <div className="flex items-center gap-1 text-xs text-red-600 dark:text-red-400" title={order.status === 'cancelled_by_customer' ? 'Cancelled by customer' : 'Cancelled by vendor'}>
+                                                                <UserX className="w-4 h-4" />
+                                                            </div>
                                                         </div>
-                                                    </div>
-                                                ) : order.status === 'delivered' ? (
-                                                    <Badge variant={getOrderStatusBadge('delivered')} className="text-xs">
-                                                        DELIVERED
-                                                    </Badge>
-                                                ) : (
-                                                    <div className="flex gap-1">
-                                                        <Button
-                                                            size="sm"
-                                                            variant={order.status === 'accepted' ? 'primary' : 'outline'}
-                                                            onClick={() => handleStatusUpdate(order.id, 'accepted')}
-                                                            disabled={updatingOrderId === order.id || order.status === 'accepted'}
-                                                            className="p-2"
-                                                            title="Accept"
-                                                        >
-                                                            <CheckCircle className="w-4 h-4" />
-                                                        </Button>
-                                                        <Button
-                                                            size="sm"
-                                                            variant="outline"
-                                                            onClick={() => handleStatusUpdate(order.id, 'delivered')}
-                                                            disabled={updatingOrderId === order.id || order.status === 'pending'}
-                                                            className="p-2"
-                                                            title={order.status === 'pending' ? 'Accept the order first' : 'Delivered'}
-                                                        >
-                                                            <Truck className="w-4 h-4" />
-                                                        </Button>
-                                                        <Button
-                                                            size="sm"
-                                                            variant="outline"
-                                                            onClick={() => handleCancelClick(order)}
-                                                            disabled={updatingOrderId === order.id}
-                                                            className="p-2"
-                                                            title="Cancel"
-                                                        >
-                                                            <XCircle className="w-4 h-4" />
-                                                        </Button>
-                                                    </div>
-                                                )}
-                                            </td>
-                                            <td className="py-3 px-4 text-right">
-                                                <span className="text-sm font-semibold text-[hsl(var(--primary))]">
-                                                    ₹{Number(order.total_amount || 0).toFixed(2)}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    ))}
+                                                    ) : order.status === 'delivered' ? (
+                                                        <Badge variant={getOrderStatusBadge('delivered')} className="text-xs">
+                                                            DELIVERED
+                                                        </Badge>
+                                                    ) : (
+                                                        <div className="flex gap-1">
+                                                            <Button
+                                                                size="sm"
+                                                                variant={order.status === 'accepted' ? 'default' : 'outline'}
+                                                                onClick={() => handleStatusUpdate(order.id, 'accepted')}
+                                                                disabled={updatingOrderId === order.id || order.status === 'accepted'}
+                                                                className="p-2"
+                                                                title="Accept"
+                                                            >
+                                                                <CheckCircle className="w-4 h-4" />
+                                                            </Button>
+                                                            <Button
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={() => handleStatusUpdate(order.id, 'delivered')}
+                                                                disabled={updatingOrderId === order.id || order.status === 'pending'}
+                                                                className="p-2"
+                                                                title={order.status === 'pending' ? 'Accept the order first' : 'Delivered'}
+                                                            >
+                                                                <Truck className="w-4 h-4" />
+                                                            </Button>
+                                                            <Button
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={() => handleCancelClick(order)}
+                                                                disabled={updatingOrderId === order.id}
+                                                                className="p-2"
+                                                                title="Cancel"
+                                                            >
+                                                                <XCircle className="w-4 h-4" />
+                                                            </Button>
+                                                        </div>
+                                                    )}
+                                                </td>
+                                                <td className="py-3 px-4 text-right">
+                                                    <span className="text-sm font-semibold text-[hsl(var(--primary))]">
+                                                        ₹{Number(order.total_amount || 0).toFixed(2)}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                         </div>
@@ -271,52 +763,54 @@ export default function OrderList() {
             </Card>
 
             {/* Cancel Order Dialog */}
-            {showCancelDialog && orderToCancel && (
-                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-                    <Card className="max-w-md w-full mx-4">
-                        <CardHeader>
-                            <CardTitle>Cancel Order?</CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
-                            <p className="text-[hsl(var(--muted-foreground))]">
-                                Are you sure you want to cancel order #{orderToCancel.id.slice(0, 8).toUpperCase()}?
-                            </p>
-                            <div>
-                                <label className="block text-sm font-medium text-[hsl(var(--foreground))] mb-2">
-                                    Cancellation Reason (required)
-                                </label>
-                                <Input
-                                    value={cancellationReason}
-                                    onChange={(e) => setCancellationReason(e.target.value)}
-                                    placeholder="Enter reason for cancellation"
-                                    className="w-full"
-                                />
-                            </div>
-                            <div className="flex flex-col-reverse sm:flex-row gap-2 sm:gap-3 sm:justify-end">
-                                <Button
-                                    variant="outline"
-                                    onClick={() => {
-                                        setShowCancelDialog(false);
-                                        setOrderToCancel(null);
-                                        setCancellationReason('');
-                                    }}
-                                    className="w-full sm:w-auto"
-                                >
-                                    Keep Order
-                                </Button>
-                                <Button
-                                    variant="primary"
-                                    onClick={confirmCancel}
-                                    disabled={!cancellationReason.trim() || updatingOrderId === orderToCancel.id}
-                                    className="bg-red-600 hover:bg-red-700 w-full sm:w-auto"
-                                >
-                                    {updatingOrderId === orderToCancel.id ? 'Cancelling...' : 'Yes, Cancel Order'}
-                                </Button>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
-            )}
-        </div>
+            {
+                showCancelDialog && orderToCancel && (
+                    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                        <Card className="max-w-md w-full mx-4">
+                            <CardHeader>
+                                <CardTitle>Cancel Order?</CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <p className="text-[hsl(var(--muted-foreground))]">
+                                    Are you sure you want to cancel order #{orderToCancel.id.slice(0, 8).toUpperCase()}?
+                                </p>
+                                <div>
+                                    <label className="block text-sm font-medium text-[hsl(var(--foreground))] mb-2">
+                                        Cancellation Reason (required)
+                                    </label>
+                                    <Input
+                                        value={cancellationReason}
+                                        onChange={(e) => setCancellationReason(e.target.value)}
+                                        placeholder="Enter reason for cancellation"
+                                        className="w-full"
+                                    />
+                                </div>
+                                <div className="flex flex-col-reverse sm:flex-row gap-2 sm:gap-3 sm:justify-end">
+                                    <Button
+                                        variant="outline"
+                                        onClick={() => {
+                                            setShowCancelDialog(false);
+                                            setOrderToCancel(null);
+                                            setCancellationReason('');
+                                        }}
+                                        className="w-full sm:w-auto"
+                                    >
+                                        Keep Order
+                                    </Button>
+                                    <Button
+                                        variant="destructive"
+                                        onClick={confirmCancel}
+                                        disabled={!cancellationReason.trim() || updatingOrderId === orderToCancel.id}
+                                        className="bg-red-600 hover:bg-red-700 w-full sm:w-auto"
+                                    >
+                                        {updatingOrderId === orderToCancel.id ? 'Cancelling...' : 'Yes, Cancel Order'}
+                                    </Button>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </div>
+                )
+            }
+        </div >
     );
 }

@@ -4,11 +4,12 @@ import React, { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import Tabs from '@/components/ui/custom-tabs';
-import { ChefHat, ClipboardList, DollarSign } from 'lucide-react';
+import { ChefHat, ClipboardList, DollarSign, Users } from 'lucide-react';
 import KitchenProfile from './components/KitchenProfile';
 import OrderList from './components/OrderList';
 import Analytics from './components/Analytics';
 import Billing from './components/Billing';
+import CustomerDirectory from './components/CustomerDirectory';
 import Layout from '@/components/Layout';
 import { useTranslations } from 'next-intl';
 
@@ -21,7 +22,7 @@ export default function VendorDashboard() {
     // Initialize activeTab from URL or default to 'kitchen'
     const getInitialTab = () => {
         const tabParam = searchParams.get('tab');
-        const validTabs = ['kitchen', 'orders', 'billing'];
+        const validTabs = ['kitchen', 'orders', 'customers', 'billing'];
         return (tabParam && validTabs.includes(tabParam)) ? tabParam : 'kitchen';
     };
 
@@ -42,7 +43,7 @@ export default function VendorDashboard() {
     // Read tab from URL query parameter and sync when URL changes
     useEffect(() => {
         const tabParam = searchParams.get('tab');
-        const validTabs = ['kitchen', 'orders', 'billing'];
+        const validTabs = ['kitchen', 'orders', 'customers', 'billing'];
         const newTab = (tabParam && validTabs.includes(tabParam)) ? tabParam : 'kitchen';
 
         // Only update if different to avoid unnecessary re-renders
@@ -91,6 +92,7 @@ export default function VendorDashboard() {
     const tabs = [
         { id: 'kitchen', label: t('vendor.dashboard.tabs.kitchen'), icon: <ChefHat className="w-4 h-4" /> },
         { id: 'orders', label: t('vendor.dashboard.tabs.orders'), icon: <ClipboardList className="w-4 h-4" /> },
+        { id: 'customers', label: 'Customers', icon: <Users className="w-4 h-4" /> },
         { id: 'billing', label: t('vendor.dashboard.tabs.billing'), icon: <DollarSign className="w-4 h-4" /> },
     ];
 
@@ -116,6 +118,7 @@ export default function VendorDashboard() {
                         <>
                             {currentTab === 'kitchen' && <KitchenProfile />}
                             {currentTab === 'orders' && <OrderList />}
+                            {currentTab === 'customers' && <CustomerDirectory />}
                             {currentTab === 'billing' && <Analytics />}
                         </>
                     )}
