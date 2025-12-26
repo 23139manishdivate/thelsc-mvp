@@ -161,6 +161,13 @@ export function SignInForm({ redirectTo, role = 'customer' }: SignInFormProps) {
                 // Set the active session
                 await setActive({ session: signInAttempt.createdSessionId });
 
+                // Auto-subscribe vendor to push notifications (async, non-blocking)
+                if (role === 'vendor') {
+                    import('@/lib/push-notifications').then(({ autoSubscribeVendorToPush }) => {
+                        autoSubscribeVendorToPush();
+                    });
+                }
+
                 // Get the user's role from metadata to redirect correctly
                 // We need to delay slightly to ensure the session is fully active
                 // and we can read the user data

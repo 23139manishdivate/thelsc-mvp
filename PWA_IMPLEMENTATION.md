@@ -153,45 +153,76 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// Push notification handler (scaffolding - requires VAPID keys)
-// TODO: Configure VAPID keys and implement push notification logic
+// Push notification handler - FULLY IMPLEMENTED
 self.addEventListener('push', (event) => {
-  console.log('[SW] Push notification received');
+  // Parse push payload safely
+  let data = {};
   
-  // TODO: Parse push payload and show notification
-  // Example structure:
-  // const data = event.data ? event.data.json() : {};
-  // const title = data.title || 'The LSC';
-  // const options = {
-  //   body: data.body || 'You have a new notification',
-  //   icon: '/icons/icon-192.png',
-  //   badge: '/icons/icon-192.png',
-  //   data: data.url || '/',
-  // };
-  // event.waitUntil(self.registration.showNotification(title, options));
+  if (event.data) {
+    try {
+      data = event.data.json();
+    } catch (e) {
+      // If JSON parsing fails, try to get text
+      data = {
+        title: 'The LSC',
+        body: event.data.text() || 'You have a new notification',
+      };
+    }
+  }
+
+  // Extract notification details with fallbacks
+  const title = data.title || 'The LSC';
+  const options = {
+    body: data.body || data.message || 'You have a new notification',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    tag: data.tag || data.type || 'default',
+    renotify: true,
+    requireInteraction: data.is_critical || false,
+    data: {
+      url: data.url || data.data?.url || '/',
+      notification_id: data.notification_id || null,
+      type: data.type || 'default',
+    },
+  };
+
+  // Show the notification
+  event.waitUntil(self.registration.showNotification(title, options));
 });
 
-// Notification click handler (scaffolding)
-// TODO: Implement navigation logic based on notification data
+// Notification click handler - FULLY IMPLEMENTED
 self.addEventListener('notificationclick', (event) => {
-  console.log('[SW] Notification clicked');
+  // Close the notification
   event.notification.close();
-  
-  // TODO: Open or focus the app based on notification data
-  // Example:
-  // const urlToOpen = event.notification.data || '/';
-  // event.waitUntil(
-  //   clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-  //     for (const client of clientList) {
-  //       if (client.url === urlToOpen && 'focus' in client) {
-  //         return client.focus();
-  //       }
-  //     }
-  //     if (clients.openWindow) {
-  //       return clients.openWindow(urlToOpen);
-  //     }
-  //   })
-  // );
+
+  // Get the URL to open from notification data
+  const notificationData = event.notification.data || {};
+  const urlToOpen = notificationData.url || '/';
+
+  // Focus existing window or open new one
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      // Check if there's already an open window with this URL
+      for (const client of clientList) {
+        // Check if the client URL matches or is the same origin
+        if (client.url === urlToOpen && 'focus' in client) {
+          return client.focus();
+        }
+      }
+
+      // Check if there's any open window we can navigate
+      for (const client of clientList) {
+        if ('focus' in client && 'navigate' in client) {
+          return client.focus().then(() => client.navigate(urlToOpen));
+        }
+      }
+
+      // No existing window found, open a new one
+      if (clients.openWindow) {
+        return clients.openWindow(urlToOpen);
+      }
+    })
+  );
 });
 ```
 

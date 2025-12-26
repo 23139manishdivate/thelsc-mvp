@@ -158,7 +158,7 @@ export async function sendSubscriptionToBackend(
 ): Promise<boolean> {
   try {
     const { api } = await import('./api');
-    
+
     const subscriptionData: PushSubscriptionData = {
       endpoint: subscription.endpoint,
       keys: {
@@ -187,3 +187,104 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return window.btoa(binary);
 }
 
+/**
+ * Automatically subscribe vendor to push notifications after login.
+ * - Checks if browser supports notifications
+ * - Requests permission only if 'default' (never denied)
+ * - Creates subscription and sends to backend
+ * - Only runs once per session (uses sessionStorage flag)
+ * 
+ * @returns Promise<boolean> - true if subscribed, false otherwise
+ */
+export async function autoSubscribeVendorToPush(): Promise<boolean> {
+  // Skip if not in browser
+  if (typeof window === 'undefined') {
+    return false;
+  }
+
+  // Check if already attempted this session
+  const sessionKey = 'vendor_push_subscribed';
+  if (sessionStorage.getItem(sessionKey)) {
+    return false;
+  }
+
+  // Mark as attempted for this session
+  sessionStorage.setItem(sessionKey, 'true');
+
+  // Check browser support
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+    if (process.env.NODE_ENV === 'development') {
+      console.log('[Push] Browser does not support notifications or service workers');
+    }
+    return false;
+  }
+
+  // Check current permission
+  const permission = Notification.permission;
+
+  // If denied, do nothing
+  if (permission === 'denied') {
+    if (process.env.NODE_ENV === 'development') {
+      console.log('[Push] Notification permission denied, skipping auto-subscribe');
+    }
+    return false;
+  }
+
+  try {
+    // If default, request permission
+    if (permission === 'default') {
+      if (process.env.NODE_ENV === 'development') {
+        console.log('[Push] Requesting notification permission for vendor');
+      }
+      const newPermission = await Notification.requestPermission();
+      if (newPermission !== 'granted') {
+        if (process.env.NODE_ENV === 'development') {
+          console.log('[Push] Notification permission not granted:', newPermission);
+        }
+        return false;
+      }
+    }
+
+    // Permission is granted, get service worker registration
+    const registration = await navigator.serviceWorker.ready;
+    if (!registration) {
+      if (process.env.NODE_ENV === 'development') {
+        console.log('[Push] Service worker not ready');
+      }
+      return false;
+    }
+
+    // Check if already subscribed
+    const existingSubscription = await getPushSubscription(registration);
+    if (existingSubscription) {
+      // Already subscribed, just send to backend to ensure it's registered
+      const sent = await sendSubscriptionToBackend(existingSubscription);
+      if (process.env.NODE_ENV === 'development') {
+        console.log('[Push] Existing subscription sent to backend:', sent);
+      }
+      return sent;
+    }
+
+    // Create new subscription
+    const subscription = await subscribeToPushNotifications(registration);
+    if (!subscription) {
+      if (process.env.NODE_ENV === 'development') {
+        console.log('[Push] Failed to create push subscription');
+      }
+      return false;
+    }
+
+    // Send subscription to backend
+    const sent = await sendSubscriptionToBackend(subscription);
+    if (process.env.NODE_ENV === 'development') {
+      console.log('[Push] New subscription sent to backend:', sent);
+    }
+    return sent;
+
+  } catch (error) {
+    if (process.env.NODE_ENV === 'development') {
+      console.error('[Push] Error in auto-subscribe:', error);
+    }
+    return false;
+  }
+}

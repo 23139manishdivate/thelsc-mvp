@@ -12,6 +12,9 @@ from datetime import datetime
 import json
 import os
 import asyncio
+import logging
+
+logger = logging.getLogger(__name__)
 
 from ..models import (
     Notification, 
@@ -198,7 +201,7 @@ class NotificationService:
         """
         # Check if VAPID keys are configured
         if not VAPID_PRIVATE_KEY or not VAPID_PUBLIC_KEY:
-            # Push notifications not configured - skip silently
+            logger.debug(f"[Push] VAPID keys not configured, skipping push for user {user_id}")
             return
         
         # Get user's push subscriptions
@@ -210,9 +213,27 @@ class NotificationService:
         subscriptions = result.scalars().all()
         
         if not subscriptions:
+            logger.debug(f"[Push] No subscriptions found for user {user_id}")
             return
         
+        logger.info(f"[Push] Sending push to {len(subscriptions)} subscription(s) for user {user_id}, type: {notification.type}")
+        
         # Prepare push payload
+        # Extract URL from notification data if available
+        url = '/'
+        if notification.data:
+            if 'url' in notification.data:
+                url = notification.data['url']
+            elif 'order_id' in notification.data:
+                # Default URL based on notification type
+                order_id = notification.data['order_id']
+                if notification.type == 'new_order':
+                    url = f'/vendor?tab=orders'
+                elif notification.type in ['order_accepted', 'order_delivered', 'order_cancelled_by_vendor']:
+                    url = '/customer/orders'
+                elif notification.type == 'order_cancelled_by_customer':
+                    url = f'/vendor?tab=orders'
+        
         push_data = {
             'title': notification.title or 'The LSC',
             'body': notification.message,
@@ -221,6 +242,7 @@ class NotificationService:
             'notification_id': str(notification.id),
             'is_critical': notification.is_critical,
             'tag': notification.type,
+            'url': url,
             'data': notification.data,
         }
         
@@ -264,6 +286,7 @@ class NotificationService:
             
             # Update last_used_at timestamp
             subscription.last_used_at = get_ist_now()
+            logger.info(f"[Push] Successfully sent push to endpoint: {subscription.endpoint[:50]}...")
             
             return True
             
@@ -273,10 +296,12 @@ class NotificationService:
         except Exception as e:
             # Log the error but don't raise - push is best-effort
             error_str = str(e)
+            logger.warning(f"[Push] Failed to send push: {error_str[:100]}")
             
             # Check if subscription is invalid (410 Gone or 404)
             if '410' in error_str or '404' in error_str:
                 # Subscription is no longer valid - delete it
+                logger.info(f"[Push] Removing stale subscription (410/404): {subscription.endpoint[:50]}...")
                 try:
                     await self.db.delete(subscription)
                 except:
@@ -292,7 +317,12 @@ class NotificationService:
         vendor: Vendor,
         customer: User
     ) -> Optional[Notification]:
-        """Notify vendor of a new order from customer."""
+        """
+        Notify vendor of a new order from customer.
+        
+        Note: Push notification is automatically sent via create_notification()
+        which calls _queue_push_notification() for critical notifications.
+        """
         return await self.create_notification(
             user_id=str(vendor.user_id),
             notification_type='new_order',
