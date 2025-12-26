@@ -28,7 +28,7 @@ import logging
 from datetime import datetime
 from fastapi.middleware.cors import CORSMiddleware
 from .database import engine, Base, get_db, AsyncSessionLocal
-from .routers import auth, vendor, customer, notifications, push
+from .routers import auth, vendor, customer, notifications, push, users
 from sqlalchemy import text
 
 # Configure logging
@@ -72,6 +72,7 @@ app.include_router(vendor.router)
 app.include_router(customer.router)
 app.include_router(notifications.router)
 app.include_router(push.router)
+app.include_router(users.router)  # Clerk user sync and profile management
 
 @app.get("/")
 async def root():
