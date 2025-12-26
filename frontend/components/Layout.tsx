@@ -105,13 +105,13 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                             ) : (
                                 <>
                                     <Link href="/login">
-                                        <Button variant="outline" size="sm">
+                                        <Button variant="ghost" size="sm">
                                             {t('navigation.login')}
                                         </Button>
                                     </Link>
-                                    <Link href="/register?role=vendor">
+                                    <Link href="/register">
                                         <Button size="sm">
-                                            {t('home.hero.registerAsVendor')}
+                                            Get Started
                                         </Button>
                                     </Link>
                                 </>
@@ -196,13 +196,13 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                     ) : (
                         <nav className="flex flex-col gap-2">
                             <Link href="/login" onClick={() => setMobileNavOpen(false)}>
-                                <Button variant="outline" className="w-full">
+                                <Button variant="ghost" className="w-full">
                                     {t('navigation.login')}
                                 </Button>
                             </Link>
-                            <Link href="/register?role=vendor" onClick={() => setMobileNavOpen(false)}>
+                            <Link href="/register" onClick={() => setMobileNavOpen(false)}>
                                 <Button className="w-full">
-                                    {t('home.hero.registerAsVendor')}
+                                    Get Started
                                 </Button>
                             </Link>
                         </nav>
