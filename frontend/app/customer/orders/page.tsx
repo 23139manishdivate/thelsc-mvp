@@ -9,8 +9,10 @@ import Button from '@/components/ui/button';
 import Layout from '@/components/Layout';
 import { ClipboardList, Package, Calendar, X } from 'lucide-react';
 import { getISTDateString, toISTDateString } from '@/lib/dateUtils';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function OrdersPage() {
+    const { isSynced } = useAuth();
     const [allOrders, setAllOrders] = useState<Order[]>([]);
     const [filteredOrders, setFilteredOrders] = useState<Order[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -24,9 +26,11 @@ export default function OrdersPage() {
 
     useEffect(() => {
         setMounted(true);
-        loadOrders();
-        // Removed aggressive polling - users can manually refresh using the Refresh button
-    }, []);
+        // Only load orders once user is synced (token is available)
+        if (isSynced) {
+            loadOrders();
+        }
+    }, [isSynced]);
 
     // Refresh orders when page becomes visible (e.g., after navigation from order placement)
     useEffect(() => {
@@ -54,7 +58,18 @@ export default function OrdersPage() {
             setAllOrders(ordersData);
         } catch (error: any) {
             console.error('Error loading orders:', error);
-            setError(error?.response?.data?.detail || error?.message || 'Failed to load orders');
+            // Handle Pydantic validation errors (which come as an array)
+            const detail = error?.response?.data?.detail;
+            let errorMessage = 'Failed to load orders';
+            if (typeof detail === 'string') {
+                errorMessage = detail;
+            } else if (Array.isArray(detail) && detail.length > 0) {
+                // Pydantic validation errors are arrays with {type, loc, msg, input}
+                errorMessage = detail.map((e: any) => e.msg || e.message || String(e)).join(', ');
+            } else if (error?.message) {
+                errorMessage = error.message;
+            }
+            setError(errorMessage);
         } finally {
             setIsLoading(false);
         }
