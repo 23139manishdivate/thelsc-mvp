@@ -54,6 +54,11 @@ export default function VendorLoginPage() {
             // Save authentication data
             login(response.access_token, response.user, response.role);
 
+            // Auto-subscribe vendor to push notifications (async, non-blocking)
+            import('@/lib/push-notifications').then(({ autoSubscribeVendorToPush }) => {
+                autoSubscribeVendorToPush();
+            });
+
             // Redirect to vendor dashboard
             router.push('/vendor');
         } catch (err: any) {
