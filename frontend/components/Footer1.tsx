@@ -95,7 +95,7 @@ export const Footer1 = () => {
     }, []);
 
     return (
-        <div className="w-full h-[500px] lg:h-[400px] flex items-center justify-center fixed bottom-0 left-0 z-0 bg-white/60 dark:bg-neutral-900/60 backdrop-blur-xl border-t border-[hsl(var(--border))] transition-colors duration-300 overflow-hidden">
+        <div className="w-full h-auto lg:h-[400px] flex items-center justify-center relative lg:fixed bottom-0 left-0 z-0 bg-white/60 dark:bg-neutral-900/60 backdrop-blur-xl border-t border-[hsl(var(--border))] transition-colors duration-300 overflow-hidden">
             {/* Large Reveal Text */}
             {/* Large Reveal Text */}
             <div
