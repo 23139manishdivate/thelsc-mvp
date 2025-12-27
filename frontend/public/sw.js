@@ -38,6 +38,13 @@ self.addEventListener('activate', (event) => {
   return self.clients.claim();
 });
 
+// Helper function to check if a URL is cacheable
+function isCacheableRequest(request) {
+  const url = new URL(request.url);
+  // Only cache http and https requests, skip chrome-extension, data, blob, etc.
+  return url.protocol === 'http:' || url.protocol === 'https:';
+}
+
 // Fetch event: network-first strategy with cache fallback
 self.addEventListener('fetch', (event) => {
   // Only handle GET requests
@@ -45,13 +52,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Skip caching for unsupported schemes
+  if (!isCacheableRequest(event.request)) {
+    return;
+  }
+
   event.respondWith(
     fetch(event.request)
       .then((response) => {
+        // Only cache successful, valid responses
+        if (!response || response.status !== 200 || response.type === 'opaque') {
+          return response;
+        }
+
         // Network request succeeded - clone and cache the response
         const responseToCache = response.clone();
         caches.open(CACHE_NAME).then((cache) => {
-          cache.put(event.request, responseToCache);
+          if (isCacheableRequest(event.request)) {
+            cache.put(event.request, responseToCache);
+          }
         });
         return response;
       })
