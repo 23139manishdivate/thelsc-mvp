@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { Rethink_Sans, Space_Grotesk, Manrope } from "next/font/google";
-import { GeistSans } from "geist/font/sans";
+import { Space_Grotesk, Manrope } from "next/font/google";
 import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
@@ -9,11 +8,6 @@ import { ServiceWorkerRegistration } from "./_components/service-worker-registra
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
-const rethink = Rethink_Sans({
-  subsets: ["latin"],
-  variable: "--font-rethink",
-  display: "swap",
-});
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
@@ -105,6 +99,9 @@ export const metadata: Metadata = {
 
 export const viewport = {
   themeColor: "#000000",
+  width: "device-width",
+  initialScale: 1,
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({
@@ -119,7 +116,7 @@ export default function RootLayout({
       afterSignOutUrl="/"
     >
       <html lang="en" suppressHydrationWarning>
-        <body className={`${manrope.variable} ${rethink.variable} ${spaceGrotesk.variable} ${GeistSans.variable} ${GeistMono.variable} antialiased font-sans`} suppressHydrationWarning>
+        <body className={`${manrope.variable} ${spaceGrotesk.variable} ${GeistMono.variable} antialiased font-sans`} suppressHydrationWarning>
           <Providers>
             {children}
             <Analytics />
