@@ -190,10 +190,8 @@ export const Header1 = () => {
                         {isOpen && (
                             <motion.div
                                 initial={{ opacity: 0, y: -20 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                exit={{ opacity: 0, y: -20 }}
                                 transition={{ duration: 0.2 }}
-                                className="absolute top-20 border-t border-[hsl(var(--border))] flex flex-col w-full right-0 bg-[hsl(var(--background))] shadow-lg py-4 container gap-8 rounded-b-2xl"
+                                className="absolute top-20 border-t border-[hsl(var(--border))] flex flex-col w-full right-0 bg-[hsl(var(--background))] shadow-lg py-4 container gap-8 rounded-b-2xl max-h-[80vh] overflow-y-auto overscroll-contain"
                             >
                                 {/* Dark Mode Toggle in Mobile Menu */}
                                 <div className="flex items-center justify-between pb-4 border-b border-[hsl(var(--border))] px-4">
@@ -207,7 +205,7 @@ export const Header1 = () => {
                                             {item.href ? (
                                                 <Link
                                                     href={item.href}
-                                                    className="flex justify-between items-center text-[hsl(var(--foreground))] hover:text-[hsl(var(--primary))] transition-colors"
+                                                    className="flex justify-between items-center text-[hsl(var(--foreground))] hover:text-[hsl(var(--primary))] transition-colors py-3"
                                                     onClick={() => setOpen(false)}
                                                 >
                                                     <span className="text-lg font-medium">{item.title}</span>
@@ -221,7 +219,7 @@ export const Header1 = () => {
                                                     <Link
                                                         key={subItem.title}
                                                         href={subItem.href}
-                                                        className="flex justify-between items-center pl-4 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--primary))] transition-colors"
+                                                        className="flex justify-between items-center pl-4 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--primary))] transition-colors py-3"
                                                         onClick={() => setOpen(false)}
                                                     >
                                                         <span>{subItem.title}</span>
