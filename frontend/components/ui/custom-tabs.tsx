@@ -36,7 +36,7 @@ const Tabs: React.FC<TabsProps> = ({ tabs, defaultTab, onChange, children }) => 
         <div className="w-full">
             {/* Tab Headers */}
             <div className="border-b border-[hsl(var(--border))]">
-                <div className="flex space-x-8">
+                <div className="flex items-center gap-8 overflow-x-auto pb-2 w-full no-scrollbar">
                     {tabs.map((tab) => (
                         <button
                             key={tab.id}
