@@ -1,25 +1,14 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Poppins:wght@600;700;800&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* Typography - Fonts mapped to CSS variables */
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Poppins", sans-serif;
-  --font-body: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, "Roboto Mono", "Courier New", monospace;
-
-  /* Typography - Font Sizes mapped to CSS variables */
-  --font-size-xs: var(--fs-xs);
-  --font-size-sm: var(--fs-sm);
-  --font-size-base: var(--fs-base);
-  --font-size-lg: var(--fs-lg);
-  --font-size-xl: var(--fs-xl);
-  --font-size-2xl: var(--fs-2xl);
-  --font-size-3xl: var(--fs-3xl);
-  --font-size-4xl: var(--fs-4xl);
-  --font-size-5xl: var(--fs-5xl);
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-space), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
 
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
@@ -59,65 +48,14 @@
 }
 
 :root {
-  /* Typography - Fonts */
-  --font-display: "Poppins", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-
-  /* Typography - Type Scale (fluid where specified) */
-  --fs-xs: 0.8125rem;
-  /* 13px */
-  --fs-sm: 0.875rem;
-  /* 14px */
-  --fs-base: 1rem;
-  /* 16px */
-  --fs-lg: 1.125rem;
-  /* 18px */
-  --fs-xl: 1.25rem;
-  /* 20px */
-  --fs-2xl: clamp(1.5rem, 1.2rem + 1.6vw, 2rem);
-  /* 24 - 32 */
-  --fs-3xl: clamp(2rem, 1.6rem + 2.8vw, 3rem);
-  /* 32 - 48 */
-  --fs-4xl: clamp(3rem, 2.2rem + 4.2vw, 4rem);
-  /* 48 - 64 */
-  --fs-5xl: clamp(3.5rem, 2.6rem + 6.0vw, 5rem);
-  /* 56 - 80 hero */
-
-  /* Typography - Line Heights */
-  --lh-tight: 1.02;
-  --lh-snug: 1.08;
-  --lh-heading: 1.05;
-  --lh-body: 1.6;
-
-  /* Typography - Font Weights */
-  --w-regular: 400;
-  --w-medium: 500;
-  --w-semibold: 600;
-  --w-bold: 700;
-  --w-extrabold: 800;
-
-  /* Typography - Tracking (letter-spacing) - values in em */
-  --tracking-tight: -0.02em;
-  /* for very large display headings */
-  --tracking-normal: 0em;
-  --tracking-wide: 0.02em;
-  /* for UI microcopy */
-
-  /* Typography - Text Colors for dark backgrounds */
-  --text-main: hsl(0 0% 96%);
-  /* headings on dark bg */
-  --text-muted: hsl(0 0% 72%);
-  /* body on dark bg */
-  --accent: hsl(154 56% 44%);
-  --muted-bg: hsl(0 0% 6%);
-
   /* Brand Colors */
   --primary: 160 84% 39%;
   /* Emerald 600 */
   --primary-dark: 160 84% 29%;
   --secondary: 38 92% 50%;
   /* Amber 500 */
-  /* accent is redefined above for typography, keeping legacy below for compatibility */
+  --accent: 38 92% 50%;
+  /* Amber 500 */
 
   /* Neutral Colors */
   --background: 0 0% 100%;
@@ -226,149 +164,30 @@ body {
   max-width: 100vw;
 }
 
-/* Typography Global Base Rules */
-html,
-body {
-  font-family: var(--font-ui);
-  font-size: var(--fs-base);
-  color: var(--text-muted);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-}
-
 body {
   background: var(--color-background);
   color: var(--color-foreground);
-  font-family: var(--font-ui);
-  font-weight: var(--w-regular);
-  line-height: var(--lh-body);
+  font-family: var(--font-sans);
+  /* Manrope for UI default */
+  font-weight: 400;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Headings - Poppins */
 h1,
-.h1 {
-  font-family: var(--font-display);
-  font-weight: var(--w-extrabold);
-  /* 800 */
-  font-size: var(--fs-5xl);
-  line-height: var(--lh-tight);
-  letter-spacing: var(--tracking-tight);
-  color: var(--text-main);
-  margin: 0 0 0.45em 0;
-  -webkit-font-smoothing: antialiased;
-}
-
 h2,
-.h2 {
-  font-family: var(--font-display);
-  font-weight: var(--w-bold);
-  /* 700 */
-  font-size: var(--fs-4xl);
-  line-height: var(--lh-heading);
-  letter-spacing: -0.01em;
-  color: var(--text-main);
-  margin: 0 0 0.4em 0;
-}
-
 h3,
-.h3 {
-  font-family: var(--font-display);
-  font-weight: var(--w-semibold);
-  /* 600 */
-  font-size: var(--fs-3xl);
-  line-height: var(--lh-heading);
-  letter-spacing: 0em;
-  margin: 0 0 0.35em 0;
-}
-
 h4,
 h5,
 h6 {
   font-family: var(--font-display);
+  /* Space Grotesk */
 }
 
-/* Body and UI - Inter */
-p,
-li,
-.body {
-  font-family: var(--font-ui);
-  font-weight: var(--w-regular);
-  font-size: var(--fs-base);
-  line-height: var(--lh-body);
-  letter-spacing: var(--tracking-wide);
-  color: var(--text-muted);
-  margin: 0 0 1.25em 0;
-}
-
-/* Small / Caption */
-.small,
-.caption {
-  font-size: var(--fs-sm);
-  font-weight: var(--w-medium);
-  letter-spacing: 0.03em;
-  color: hsl(0 0% 66%);
-}
-
-/* UI Controls and Buttons */
-.btn,
-button,
-.btn-primary {
-  font-family: var(--font-ui);
-  font-weight: var(--w-semibold);
-  font-size: var(--fs-lg);
-  line-height: 1;
-  letter-spacing: 0.01em;
-  text-transform: none;
-}
-
-/* Nav Links */
-.nav-link {
-  font-family: var(--font-ui);
-  font-weight: var(--w-medium);
-  font-size: var(--fs-sm);
-  letter-spacing: 0.01em;
-}
-
-/* Code Blocks */
-code,
-pre,
-.mono {
-  font-family: ui-monospace, SFMono-Regular, "Roboto Mono", "Courier New", monospace;
-  font-size: 0.9375rem;
-}
-
-/* Vertical Rhythm Helpers */
-.container p,
-.container li {
-  margin-bottom: 1.25rem;
-}
-
-/* Responsiveness - Mobile Typography */
-@media (max-width: 640px) {
-
-  h1,
-  .h1 {
-    font-size: clamp(1.6rem, 1.4rem + 2.2vw, 2.6rem);
-    line-height: 1.06;
-    letter-spacing: -0.01em;
-  }
-
-  .btn,
-  button {
-    font-size: var(--fs-sm);
-  }
-}
-
-/* Tracking utility classes */
-.tracking-tight-display {
-  letter-spacing: var(--tracking-tight);
-}
-
-.tracking-wide-ui {
-  letter-spacing: var(--tracking-wide);
+p {
+  font-family: var(--font-body);
+  /* Rethink Sans */
 }
 
 /* Smooth Transitions */
