@@ -88,7 +88,7 @@ export const Header1 = () => {
                                             <Link href={item.href}>
                                                 <Button
                                                     variant="ghost"
-                                                    className="text-[hsl(var(--foreground))] hover:text-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))/10] transition-all duration-200"
+                                                    className="nav-link !bg-transparent hover:!bg-transparent text-foreground hover:text-emerald-500 transition-colors duration-200 px-2"
                                                 >
                                                     {item.title}
                                                 </Button>
@@ -96,7 +96,7 @@ export const Header1 = () => {
                                         </NavigationMenuLink>
                                     ) : (
                                         <>
-                                            <NavigationMenuTrigger className="font-medium text-sm text-[hsl(var(--foreground))] hover:text-[hsl(var(--primary))] transition-colors">
+                                            <NavigationMenuTrigger className="nav-link !bg-transparent hover:!bg-transparent focus:!bg-transparent data-[active]:!bg-transparent data-[state=open]:!bg-transparent text-foreground hover:text-emerald-500 transition-colors px-2">
                                                 {item.title}
                                             </NavigationMenuTrigger>
                                             <NavigationMenuContent className="!w-[450px] p-4 bg-[hsl(var(--background))] border border-[hsl(var(--border))] shadow-lg rounded-2xl">
@@ -190,40 +190,42 @@ export const Header1 = () => {
                         {isOpen && (
                             <motion.div
                                 initial={{ opacity: 0, y: -20 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -20 }}
                                 transition={{ duration: 0.2 }}
-                                className="absolute top-20 border-t border-[hsl(var(--border))] flex flex-col w-full right-0 bg-[hsl(var(--background))] shadow-lg py-4 container gap-8 rounded-b-2xl max-h-[80vh] overflow-y-auto overscroll-contain"
+                                className="absolute top-20 border-t border-[hsl(var(--border))] flex flex-col w-full right-0 bg-[hsl(var(--background))] shadow-lg py-4 container gap-4 rounded-b-2xl max-h-[80vh] overflow-y-auto overscroll-contain"
                             >
                                 {/* Dark Mode Toggle in Mobile Menu */}
-                                <div className="flex items-center justify-between pb-4 border-b border-[hsl(var(--border))] px-4">
-                                    <span className="text-sm font-medium text-[hsl(var(--foreground))]">Dark Mode</span>
+                                <div className="flex items-center justify-between pb-3 border-b border-[hsl(var(--border))] px-4">
+                                    <span className="text-xs font-medium text-[hsl(var(--foreground))]">Dark Mode</span>
                                     <DarkModeToggle />
                                 </div>
 
                                 {navigationItems.map((item) => (
                                     <div key={item.title} className="px-4">
-                                        <div className="flex flex-col gap-2">
+                                        <div className="flex flex-col gap-1">
                                             {item.href ? (
                                                 <Link
                                                     href={item.href}
-                                                    className="flex justify-between items-center text-[hsl(var(--foreground))] hover:text-[hsl(var(--primary))] transition-colors py-3"
+                                                    className="flex justify-between items-center text-[hsl(var(--foreground))] hover:text-[hsl(var(--primary))] transition-colors py-2"
                                                     onClick={() => setOpen(false)}
                                                 >
-                                                    <span className="text-lg font-medium">{item.title}</span>
+                                                    <span className="text-sm font-semibold">{item.title}</span>
                                                     <MoveRight className="w-4 h-4 stroke-1 text-[hsl(var(--muted-foreground))]" />
                                                 </Link>
                                             ) : (
-                                                <p className="text-lg font-semibold text-[hsl(var(--foreground))]">{item.title}</p>
+                                                <p className="text-sm font-semibold text-[hsl(var(--foreground))] py-1">{item.title}</p>
                                             )}
                                             {item.items &&
                                                 item.items.map((subItem) => (
                                                     <Link
                                                         key={subItem.title}
                                                         href={subItem.href}
-                                                        className="flex justify-between items-center pl-4 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--primary))] transition-colors py-3"
+                                                        className="flex justify-between items-center pl-4 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--primary))] transition-colors py-1.5 text-sm"
                                                         onClick={() => setOpen(false)}
                                                     >
                                                         <span>{subItem.title}</span>
-                                                        <MoveRight className="w-4 h-4 stroke-1" />
+                                                        <MoveRight className="w-3 h-3 stroke-1" />
                                                     </Link>
                                                 ))}
                                         </div>
