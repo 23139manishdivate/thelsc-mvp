@@ -41,7 +41,7 @@ export function CardAction({ className = '', children, ...props }: HTMLAttribute
 
 export function CardTitle({ className = '', children, ...props }: HTMLAttributes<HTMLHeadingElement>) {
     return (
-        <h3 className={`h3 text-xl text-[hsl(var(--foreground))] ${className}`} {...props}>
+        <h3 className={`text-xl font-semibold text-[hsl(var(--foreground))] font-[var(--font-display)] ${className}`} {...props}>
             {children}
         </h3>
     );
@@ -49,7 +49,7 @@ export function CardTitle({ className = '', children, ...props }: HTMLAttributes
 
 export function CardDescription({ className = '', children, ...props }: HTMLAttributes<HTMLParagraphElement>) {
     return (
-        <p className={`caption text-[hsl(var(--muted-foreground))] mt-1 ${className}`} {...props}>
+        <p className={`text-sm text-[hsl(var(--muted-foreground))] mt-1 ${className}`} {...props}>
             {children}
         </p>
     );

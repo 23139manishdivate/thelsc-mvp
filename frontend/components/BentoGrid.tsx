@@ -421,10 +421,10 @@ export function BentoGrid() {
         <section className="py-20 bg-gradient-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))]">
             <div className="container mx-auto px-4">
                 <div className="text-center mb-12">
-                    <h2 className="h2 text-foreground mb-4">
+                    <h2 className="text-3xl md:text-4xl font-bold text-foreground font-display mb-4">
                         Everything You Need
                     </h2>
-                    <p className="body text-muted-foreground tracking-wide-ui max-w-2xl mx-auto">
+                    <p className="text-muted-foreground max-w-2xl mx-auto">
                         Powerful features designed for both customers seeking delicious meals and vendors managing their culinary business.
                     </p>
                 </div>

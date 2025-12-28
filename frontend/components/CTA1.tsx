@@ -26,14 +26,14 @@ export const CTA1 = () => (
                     </span>
                 </motion.div>
                 <div className="flex flex-col gap-4">
-                    <h3 className="h2 tracking-tighter max-w-3xl text-[hsl(var(--foreground))]">
+                    <h3 className="text-3xl md:text-5xl tracking-tighter max-w-3xl font-bold text-[hsl(var(--foreground))]">
                         Ready to enjoy fresh,{" "}
                         <span className="bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--secondary))] bg-clip-text text-transparent">
                             homemade meals
                         </span>{" "}
                         every day?
                     </h3>
-                    <p className="body text-lg tracking-wide-ui text-[hsl(var(--muted-foreground))] max-w-2xl mx-auto">
+                    <p className="text-lg leading-relaxed tracking-tight text-[hsl(var(--muted-foreground))] max-w-2xl mx-auto">
                         Join satisfied customers who trust us for their daily tiffin needs.
                         Whether you're ordering delicious meals or running a tiffin service, we've got you covered.
                     </p>

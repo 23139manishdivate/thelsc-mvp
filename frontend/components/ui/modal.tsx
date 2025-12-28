@@ -46,7 +46,7 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, 
                 {/* Header */}
                 {title && (
                     <div className="flex items-center justify-between p-4 sm:p-6 border-b border-[hsl(var(--border))] flex-shrink-0">
-                        <h2 className="h3 text-lg sm:text-xl text-[hsl(var(--foreground))] pr-2">
+                        <h2 className="text-lg sm:text-xl font-semibold text-[hsl(var(--foreground))] font-[var(--font-display)] pr-2">
                             {title}
                         </h2>
                         <button

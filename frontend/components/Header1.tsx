@@ -88,7 +88,7 @@ export const Header1 = () => {
                                             <Link href={item.href}>
                                                 <Button
                                                     variant="ghost"
-                                                    className="nav-link !bg-transparent hover:!bg-transparent text-foreground hover:text-emerald-500 transition-colors duration-200 px-2"
+                                                    className="!bg-transparent hover:!bg-transparent text-foreground hover:text-emerald-500 transition-colors duration-200 px-2"
                                                 >
                                                     {item.title}
                                                 </Button>
@@ -96,7 +96,7 @@ export const Header1 = () => {
                                         </NavigationMenuLink>
                                     ) : (
                                         <>
-                                            <NavigationMenuTrigger className="nav-link !bg-transparent hover:!bg-transparent focus:!bg-transparent data-[active]:!bg-transparent data-[state=open]:!bg-transparent text-foreground hover:text-emerald-500 transition-colors px-2">
+                                            <NavigationMenuTrigger className="!bg-transparent hover:!bg-transparent focus:!bg-transparent data-[active]:!bg-transparent data-[state=open]:!bg-transparent text-foreground hover:text-emerald-500 transition-colors px-2">
                                                 {item.title}
                                             </NavigationMenuTrigger>
                                             <NavigationMenuContent className="!w-[450px] p-4 bg-[hsl(var(--background))] border border-[hsl(var(--border))] shadow-lg rounded-2xl">

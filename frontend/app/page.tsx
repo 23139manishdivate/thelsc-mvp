@@ -121,14 +121,14 @@ export default function Home() {
                   <span>{t('home.hero.badge')}</span>
                 </div>
 
-                <h1 className="h1 text-[hsl(var(--foreground))] tracking-tight-display mb-6 animate-fade-in">
+                <h1 className="text-5xl md:text-6xl font-bold text-[hsl(var(--foreground))] font-[var(--font-display)] mb-6 animate-fade-in">
                   {t('home.hero.title')}
                   <span className="block bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--secondary))] bg-clip-text text-transparent">
                     {t('home.hero.titleHighlight')}
                   </span>
                 </h1>
 
-                <p className="body text-xl text-[hsl(var(--muted-foreground))] tracking-wide-ui mb-10 max-w-2xl mx-auto animate-fade-in">
+                <p className="text-xl text-[hsl(var(--muted-foreground))] mb-10 max-w-2xl mx-auto animate-fade-in">
                   {t('home.hero.description')}
                 </p>
 

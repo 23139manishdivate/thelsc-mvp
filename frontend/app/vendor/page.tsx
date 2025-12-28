@@ -101,10 +101,10 @@ export default function VendorDashboard() {
         <Layout>
             <div className="max-w-7xl mx-auto">
                 <div className="mb-8">
-                    <h1 className="text-3xl md:text-4xl font-bold text-[hsl(var(--foreground))] font-[var(--font-display)]">
+                    <h1 className="text-3xl font-bold text-[hsl(var(--foreground))] font-[var(--font-display)]">
                         {t('vendor.dashboard.title')}
                     </h1>
-                    <p className="body text-[hsl(var(--muted-foreground))] tracking-wide-ui mt-1">
+                    <p className="text-[hsl(var(--muted-foreground))] mt-1">
                         {t('vendor.dashboard.description')}
                     </p>
                 </div>

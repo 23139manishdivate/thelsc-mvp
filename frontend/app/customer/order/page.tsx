@@ -62,7 +62,11 @@ export default function OrderPage() {
             router.push('/customer/orders');
         } catch (error: any) {
             console.error('Error placing order:', error.message || 'Unknown error');
-            setError(error.response?.data?.detail || 'Failed to place order');
+            console.error('Full error response:', error.response?.data);
+
+            // Extract detailed error message from backend
+            const backendError = error.response?.data?.detail;
+            setError(backendError || 'Failed to place order. Please try again.');
         } finally {
             setIsPlacingOrder(false);
         }
