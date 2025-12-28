@@ -49,24 +49,24 @@ export default function StatsCard({
 
     return (
         <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-2">
                 <CardTitle className="text-sm font-medium">
                     {title}
                 </CardTitle>
                 {icon}
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-4 pt-0">
                 <div className="text-2xl font-bold">{value}</div>
                 {(description || trend !== undefined) && (
-                    <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
+                    <div className="flex flex-col items-start mt-1">
                         {trend !== undefined && (
-                            <span className={`${trendColor} flex items-center font-medium`}>
+                            <span className={`${trendColor} flex items-center font-medium text-xs whitespace-nowrap`}>
                                 <TrendIcon className="w-3 h-3 mr-1" />
                                 {Math.abs(trend)}%
                             </span>
                         )}
-                        <span>{trendLabel || description}</span>
-                    </p>
+                        <span className="text-[10px] text-muted-foreground">{trendLabel || description}</span>
+                    </div>
                 )}
             </CardContent>
         </Card>

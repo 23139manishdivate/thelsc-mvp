@@ -13,7 +13,7 @@ interface ChartProps {
 
 export function RevenueChart({ data }: ChartProps) {
     return (
-        <div className="h-[300px] w-full">
+        <div className="h-[200px] md:h-[300px] w-full">
             <ResponsiveContainer width="100%" height="100%">
                 <LineChart
                     data={data}
@@ -53,15 +53,15 @@ export function RevenueChart({ data }: ChartProps) {
 
 export function OrderStatusChart({ data }: ChartProps) {
     return (
-        <div className="h-[300px] w-full">
+        <div className="h-[200px] md:h-[300px] w-full">
             <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                     <Pie
                         data={data}
                         cx="50%"
                         cy="50%"
-                        innerRadius={60}
-                        outerRadius={80}
+                        innerRadius="55%"
+                        outerRadius="70%"
                         fill="#8884d8"
                         paddingAngle={5}
                         dataKey="value"
@@ -89,12 +89,19 @@ export function OrderStatusChart({ data }: ChartProps) {
 
 export function MealTypeChart({ data }: ChartProps) {
     return (
-        <div className="h-[300px] w-full">
+        <div className="h-[200px] md:h-[300px] w-full">
             <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data}>
                     <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
-                    <XAxis dataKey="name" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
-                    <YAxis stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
+                    <XAxis
+                        dataKey="name"
+                        stroke="#e4e4e7"
+                        fontSize={12}
+                        tickLine={false}
+                        axisLine={false}
+                        tickFormatter={(value) => value.charAt(0).toUpperCase() + value.slice(1)}
+                    />
+                    <YAxis stroke="#e4e4e7" fontSize={12} tickLine={false} axisLine={false} />
                     <Tooltip
                         cursor={{ fill: 'transparent' }}
                         formatter={(value: number) => [`${value} orders`, 'Orders']}
