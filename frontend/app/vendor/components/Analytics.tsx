@@ -4,7 +4,7 @@ import api from '@/lib/api';
 import { VendorDashboardStats } from '@/lib/types';
 import StatsCard from './analytics/StatsCard';
 import { RevenueChart, OrderStatusChart, MealTypeChart } from './analytics/Charts';
-import CustomerInsights from './analytics/CustomerInsights';
+import TopItems from './analytics/TopItems';
 import MenuMatrix from './analytics/MenuMatrix';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,7 +13,7 @@ import { useAuth } from '@/contexts/AuthContext';
 
 export default function Analytics() {
     const { isSynced } = useAuth();
-    const [filter, setFilter] = useState<'today' | '7days' | '30days'>('30days');
+    const [filter, setFilter] = useState<'today' | '7days' | '30days'>('7days');
     const [stats, setStats] = useState<VendorDashboardStats | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -81,7 +81,7 @@ export default function Analytics() {
     if (!stats) return null;
 
     return (
-        <div className="space-y-6 animate-in fade-in duration-500">
+        <div className="space-y-4 md:space-y-6 animate-in fade-in duration-500">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div>
                     <h2 className="text-2xl font-bold tracking-tight">Business Analytics</h2>
@@ -105,7 +105,7 @@ export default function Analytics() {
             </div>
 
             {/* KPI Cards */}
-            <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
                 <StatsCard
                     title="Total Revenue"
                     value={formatCurrency(stats.kpi.total_revenue)}
@@ -136,7 +136,7 @@ export default function Analytics() {
             </div>
 
             {/* Charts Row 1 */}
-            <div className="grid gap-4 grid-cols-1 md:grid-cols-7">
+            <div className="grid gap-3 md:gap-4 grid-cols-1 md:grid-cols-7">
                 <Card className="md:col-span-4">
                     <CardHeader>
                         <CardTitle>Revenue Trend</CardTitle>
@@ -156,7 +156,7 @@ export default function Analytics() {
             </div>
 
             {/* Charts Row 2 */}
-            <div className="grid gap-4 grid-cols-1 md:grid-cols-2">
+            <div className="grid gap-3 md:gap-4 grid-cols-1 md:grid-cols-2">
                 <Card>
                     <CardHeader>
                         <CardTitle>Meal Preference</CardTitle>
@@ -166,7 +166,7 @@ export default function Analytics() {
                     </CardContent>
                 </Card>
 
-                <CustomerInsights />
+                <TopItems />
             </div>
 
             {/* Menu Matrix */}
