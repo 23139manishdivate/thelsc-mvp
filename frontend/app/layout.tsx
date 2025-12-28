@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Poppins, Inter } from "next/font/google";
+import { Space_Grotesk, Manrope } from "next/font/google";
 import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
@@ -9,18 +9,16 @@ import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
 
-const poppins = Poppins({
+const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
-  variable: "--font-poppins",
+  variable: "--font-space",
   display: "swap",
-  weight: ["600", "700", "800"],
 });
 
-const inter = Inter({
+const manrope = Manrope({
   subsets: ["latin"],
-  variable: "--font-inter",
+  variable: "--font-manrope",
   display: "swap",
-  weight: ["400", "500", "600"],
 });
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://your-domain.com';
@@ -118,13 +116,7 @@ export default function RootLayout({
       afterSignOutUrl="/"
     >
       <html lang="en" suppressHydrationWarning>
-        <head>
-          {/* Google Fonts preconnect for optimal loading */}
-          <link rel="preconnect" href="https://fonts.googleapis.com" />
-          <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-          <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600&family=Poppins:ital,wght@0,600;0,700;0,800&display=swap" rel="stylesheet" />
-        </head>
-        <body className={`${inter.variable} ${poppins.variable} ${GeistMono.variable} antialiased font-sans`} suppressHydrationWarning>
+        <body className={`${manrope.variable} ${spaceGrotesk.variable} ${GeistMono.variable} antialiased font-sans`} suppressHydrationWarning>
           <Providers>
             <main id="main-scroll-container" className="h-[100dvh] w-full overflow-y-auto overflow-x-hidden">
               {children}
