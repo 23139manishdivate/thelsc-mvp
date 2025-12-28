@@ -62,10 +62,18 @@ export default function OrderList() {
 
     useEffect(() => {
         loadOrders();
+
+        const timer = setInterval(() => {
+            if (document.visibilityState === 'visible') {
+                loadOrders(); // Or create a silent version if you don't want loading spinners
+            }
+        }, 10000);
+
+        return () => clearInterval(timer);
     }, [selectedDate]);
 
-    const loadOrders = async () => {
-        if (orders.length === 0) {
+    const loadOrders = async (silent = false) => {
+        if (orders.length === 0 && !silent) {
             setIsLoading(true);
         }
         try {
@@ -118,7 +126,8 @@ export default function OrderList() {
             }
         }
 
-        return result;
+        // Sort by date descending (newest first)
+        return result.sort((a, b) => new Date(b.order_date).getTime() - new Date(a.order_date).getTime());
     }, [orders, selectedMealType, searchQuery, statusFilter]);
 
     // Get actionable orders for bulk actions
@@ -309,41 +318,63 @@ export default function OrderList() {
                 {/* Subtle gradient overlay */}
                 <div className="absolute inset-0 bg-gradient-to-r from-emerald-500/5 via-transparent to-amber-500/5 pointer-events-none" />
 
-                <div className="relative p-4">
+                <div className="relative p-3 md:p-4">
                     <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
 
                         {/* Left Group: Date & Meal Type */}
                         <div className="flex flex-col md:flex-row gap-3 w-full xl:w-auto">
-                            {/* Date Picker */}
-                            <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
-                                <PopoverTrigger asChild>
-                                    <Button
-                                        variant="outline"
-                                        className={cn(
-                                            "h-11 justify-start text-left font-normal w-full md:w-[240px] bg-zinc-900/50 border-zinc-700 hover:bg-zinc-800 hover:text-white rounded-2xl",
-                                            !selectedDate && "text-muted-foreground"
-                                        )}
-                                    >
-                                        <CalendarIcon className="mr-2 h-4 w-4 text-emerald-500" />
-                                        <span className="flex-1 truncate">
-                                            {selectedDate
-                                                ? format(new Date(selectedDate), 'PPP')
-                                                : <span>Pick a date</span>
-                                            }
-                                        </span>
-                                        <ChevronDown className="ml-2 h-4 w-4 opacity-50" />
-                                    </Button>
-                                </PopoverTrigger>
-                                <PopoverContent className="w-auto p-0 bg-zinc-900 border-zinc-800" align="start">
-                                    <Calendar
-                                        mode="single"
-                                        selected={selectedDate ? new Date(selectedDate) : undefined}
-                                        onSelect={handleDateSelect}
-                                        initialFocus
-                                        className="rounded-md border-zinc-800"
-                                    />
-                                </PopoverContent>
-                            </Popover>
+                            {/* Mobile Row: Date + Utils */}
+                            <div className="flex gap-2 w-full md:w-auto min-w-0">
+                                {/* Date Picker */}
+                                <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+                                    <PopoverTrigger asChild>
+                                        <Button
+                                            variant="outline"
+                                            className={cn(
+                                                "h-11 justify-start text-left font-normal flex-1 md:w-[240px] bg-zinc-900/50 border-zinc-700 hover:bg-zinc-800 hover:text-white rounded-2xl min-w-0",
+                                                !selectedDate && "text-muted-foreground"
+                                            )}
+                                        >
+                                            <CalendarIcon className="mr-2 h-4 w-4 text-emerald-500 shrink-0" />
+                                            <span className="flex-1 truncate">
+                                                {selectedDate
+                                                    ? format(new Date(selectedDate), 'MMM do, yyyy')
+                                                    : <span>Pick a date</span>
+                                                }
+                                            </span>
+                                            <ChevronDown className="ml-2 h-4 w-4 opacity-50 shrink-0" />
+                                        </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-auto p-0 bg-zinc-900 border-zinc-800" align="start">
+                                        <Calendar
+                                            mode="single"
+                                            selected={selectedDate ? new Date(selectedDate) : undefined}
+                                            onSelect={handleDateSelect}
+                                            initialFocus
+                                            className="rounded-md border-zinc-800"
+                                        />
+                                    </PopoverContent>
+                                </Popover>
+
+                                {/* Mobile Utils */}
+                                <Button
+                                    variant="outline"
+                                    onClick={() => loadOrders(false)}
+                                    disabled={isLoading}
+                                    className="h-11 w-11 p-0 border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:text-white shrink-0 rounded-2xl md:hidden"
+                                    title="Refresh orders"
+                                >
+                                    <RefreshCw className={cn("w-4 h-4", isLoading && "animate-spin")} />
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    onClick={exportToCSV}
+                                    disabled={filteredOrders.length === 0}
+                                    className="h-11 w-11 p-0 border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:text-white shrink-0 rounded-2xl md:hidden"
+                                >
+                                    <Download className="w-4 h-4" />
+                                </Button>
+                            </div>
 
                             {/* Meal Type Toggle */}
                             <div className="flex bg-zinc-950/50 p-1.5 rounded-2xl border border-zinc-800 w-full md:w-auto h-11 items-center">
@@ -356,7 +387,6 @@ export default function OrderList() {
                                             : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/50"
                                     )}
                                 >
-                                    <span>☀️</span>
                                     <span>Lunch</span>
                                     <span className={cn(
                                         "ml-1 text-[10px] px-1.5 py-0.5 rounded-full",
@@ -375,7 +405,6 @@ export default function OrderList() {
                                             : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/50"
                                     )}
                                 >
-                                    <span>🌙</span>
                                     <span>Dinner</span>
                                     <span className={cn(
                                         "ml-1 text-[10px] px-1.5 py-0.5 rounded-full",
@@ -393,7 +422,7 @@ export default function OrderList() {
                                 <Button
                                     onClick={handleBulkAccept}
                                     disabled={isBulkUpdating}
-                                    className="h-11 bg-blue-600 hover:bg-blue-500 text-white border-0 gap-2 whitespace-nowrap rounded-2xl"
+                                    className="h-11 bg-blue-600 hover:bg-blue-500 text-white border-0 gap-2 whitespace-nowrap rounded-2xl flex-1 md:flex-none"
                                 >
                                     <CheckCircle className="w-4 h-4" />
                                     Accept All
@@ -407,7 +436,7 @@ export default function OrderList() {
                                 <Button
                                     onClick={handleBulkDeliver}
                                     disabled={isBulkUpdating}
-                                    className="h-11 bg-emerald-600 hover:bg-emerald-500 text-white border-0 gap-2 whitespace-nowrap rounded-2xl"
+                                    className="h-11 bg-emerald-600 hover:bg-emerald-500 text-white border-0 gap-2 whitespace-nowrap rounded-2xl flex-1 md:flex-none"
                                 >
                                     <Truck className="w-4 h-4" />
                                     Deliver All
@@ -417,13 +446,13 @@ export default function OrderList() {
                                 </Button>
                             )}
 
-                            <div className="w-px h-8 bg-zinc-800 mx-2 hidden xl:block" />
+                            <div className="w-px h-8 bg-zinc-800 mx-2 hidden md:block" />
 
                             <Button
                                 variant="outline"
-                                onClick={loadOrders}
+                                onClick={() => loadOrders(false)}
                                 disabled={isLoading}
-                                className="h-11 w-11 p-0 border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:text-white shrink-0 rounded-2xl"
+                                className="h-11 w-11 p-0 border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:text-white shrink-0 rounded-2xl hidden md:flex"
                                 title="Refresh orders"
                             >
                                 <RefreshCw className={cn("w-4 h-4", isLoading && "animate-spin")} />
@@ -433,7 +462,7 @@ export default function OrderList() {
                                 variant="outline"
                                 onClick={exportToCSV}
                                 disabled={filteredOrders.length === 0}
-                                className="h-11 border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:text-white gap-2 rounded-2xl"
+                                className="h-11 border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:text-white gap-2 rounded-2xl hidden md:flex"
                             >
                                 <Download className="w-4 h-4" />
                                 <span className="hidden sm:inline">Export</span>
@@ -443,11 +472,11 @@ export default function OrderList() {
                 </div>
             </div>
 
-            {/* Quick Stats Bar - Premium Glass Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+            {/* Quick Stats Bar - Premium Scrollable on Mobile, Grid on Desktop */}
+            <div className="flex overflow-x-auto pb-2 md:pb-0 gap-3 md:grid md:grid-cols-5 smart-scroll snap-x">
                 <button
                     onClick={() => setStatusFilter(statusFilter === 'pending' ? 'all' : 'pending')}
-                    className={`relative overflow-hidden p-4 rounded-2xl border transition-all group ${statusFilter === 'pending'
+                    className={`relative overflow-hidden p-4 rounded-2xl border transition-all group min-w-[150px] snap-start flex-shrink-0 text-left ${statusFilter === 'pending'
                         ? 'border-yellow-500/50 bg-yellow-500/10'
                         : 'border-white/10 bg-zinc-900/30 hover:border-yellow-500/30 hover:bg-yellow-500/5'
                         }`}
@@ -463,7 +492,7 @@ export default function OrderList() {
 
                 <button
                     onClick={() => setStatusFilter(statusFilter === 'accepted' ? 'all' : 'accepted')}
-                    className={`relative overflow-hidden p-4 rounded-2xl border transition-all group ${statusFilter === 'accepted'
+                    className={`relative overflow-hidden p-4 rounded-2xl border transition-all group min-w-[150px] snap-start flex-shrink-0 text-left ${statusFilter === 'accepted'
                         ? 'border-blue-500/50 bg-blue-500/10'
                         : 'border-white/10 bg-zinc-900/30 hover:border-blue-500/30 hover:bg-blue-500/5'
                         }`}
@@ -479,7 +508,7 @@ export default function OrderList() {
 
                 <button
                     onClick={() => setStatusFilter(statusFilter === 'delivered' ? 'all' : 'delivered')}
-                    className={`relative overflow-hidden p-4 rounded-2xl border transition-all group ${statusFilter === 'delivered'
+                    className={`relative overflow-hidden p-4 rounded-2xl border transition-all group min-w-[150px] snap-start flex-shrink-0 text-left ${statusFilter === 'delivered'
                         ? 'border-emerald-500/50 bg-emerald-500/10'
                         : 'border-white/10 bg-zinc-900/30 hover:border-emerald-500/30 hover:bg-emerald-500/5'
                         }`}
@@ -495,7 +524,7 @@ export default function OrderList() {
 
                 <button
                     onClick={() => setStatusFilter(statusFilter === 'cancelled' ? 'all' : 'cancelled')}
-                    className={`relative overflow-hidden p-4 rounded-2xl border transition-all group ${statusFilter === 'cancelled'
+                    className={`relative overflow-hidden p-4 rounded-2xl border transition-all group min-w-[150px] snap-start flex-shrink-0 text-left ${statusFilter === 'cancelled'
                         ? 'border-red-500/50 bg-red-500/10'
                         : 'border-white/10 bg-zinc-900/30 hover:border-red-500/30 hover:bg-red-500/5'
                         }`}
@@ -509,7 +538,7 @@ export default function OrderList() {
                     <p className="text-3xl font-bold text-red-400 mt-2">{quickStats.cancelled}</p>
                 </button>
 
-                <div className="relative overflow-hidden p-4 rounded-2xl border border-white/10 bg-gradient-to-br from-emerald-900/20 via-zinc-900/30 to-amber-900/20">
+                <div className="relative overflow-hidden p-4 rounded-2xl border border-white/10 bg-gradient-to-br from-emerald-900/20 via-zinc-900/30 to-amber-900/20 min-w-[150px] snap-start flex-shrink-0 text-left">
                     <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-emerald-500/5 via-transparent to-amber-500/5" />
                     <div className="relative">
                         <div className="flex items-center gap-2">
@@ -572,195 +601,202 @@ export default function OrderList() {
                 </div>
             </div>
 
-            {/* Orders Table */}
-            <Card className="rounded-2xl overflow-hidden">
-                <CardHeader className="pb-3">
-                    <div className="flex items-center justify-between">
-                        <CardTitle className="capitalize">
-                            {selectedMealType} Orders - {new Date(selectedDate).toLocaleDateString('en-IN', { dateStyle: 'long' })}
-                        </CardTitle>
-                        {selectableOrdersCount > 0 && (
-                            <div className="flex items-center gap-2 text-sm text-[hsl(var(--muted-foreground))]">
-                                <span className="hidden sm:inline">
-                                    {selectedOrderIds.size > 0
-                                        ? `${selectedOrderIds.size} selected`
-                                        : 'Select orders for bulk actions'}
-                                </span>
-                                <kbd className="hidden md:inline-flex px-2 py-1 text-xs bg-[hsl(var(--muted))] rounded">
-                                    ⌘A select all
-                                </kbd>
-                                <kbd className="hidden md:inline-flex px-2 py-1 text-xs bg-[hsl(var(--muted))] rounded">
-                                    Esc clear
-                                </kbd>
-                            </div>
-                        )}
+            {/* Redesigned Orders List */}
+            <div className="space-y-4">
+                {/* Section Header */}
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 px-2">
+                    <h2 className="text-2xl md:text-3xl font-bold text-white tracking-tight">
+                        <span className="block md:inline">{selectedMealType.charAt(0).toUpperCase() + selectedMealType.slice(1)} Orders</span>
+                        <span className="text-zinc-500 text-lg md:text-xl font-medium block md:inline md:ml-4 mt-1 md:mt-0">
+                            {format(new Date(selectedDate), 'd MMMM yyyy')}
+                        </span>
+                    </h2>
+                    {selectableOrdersCount > 0 && (
+                        <div className="text-sm text-zinc-500 self-start md:self-auto">
+                            {selectedOrderIds.size > 0
+                                ? <span className="text-emerald-500 font-medium">{selectedOrderIds.size} selected</span>
+                                : 'Select orders for bulk actions'}
+                        </div>
+                    )}
+                </div>
+
+                {isLoading ? (
+                    <div className="flex flex-col items-center justify-center py-20 bg-zinc-900/30 rounded-3xl border border-white/5">
+                        <div className="w-10 h-10 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin mb-4" />
+                        <p className="text-zinc-500 animate-pulse">Loading orders...</p>
                     </div>
-                </CardHeader>
-                <CardContent>
-                    {isLoading ? (
-                        <div className="text-center py-12">
-                            <div className="w-12 h-12 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-                            <p className="text-[hsl(var(--muted-foreground))]">Loading orders...</p>
+                ) : filteredOrders.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-24 bg-zinc-900/30 rounded-3xl border border-white/5 text-zinc-500">
+                        <Package className="w-12 h-12 mb-4 opacity-20" />
+                        <p>No orders found for this selection</p>
+                    </div>
+                ) : (
+                    <div className="bg-zinc-900/30 rounded-3xl border border-zinc-700 overflow-hidden">
+                        {/* Table Headers (Desktop) */}
+                        <div className="hidden md:grid grid-cols-[50px_1.5fr_2fr_1.5fr_1fr] gap-6 px-8 py-5 border-b border-zinc-700 text-xs font-bold text-white uppercase tracking-widest bg-zinc-900/50">
+                            <div className="pt-0.5">
+                                {selectableOrdersCount > 0 && (
+                                    <button
+                                        onClick={toggleSelectAll}
+                                        className="hover:text-white transition-colors"
+                                    >
+                                        {selectedOrderIds.size === selectableOrdersCount && selectableOrdersCount > 0 ? (
+                                            <CheckSquare className="w-4 h-4 text-emerald-500" />
+                                        ) : (
+                                            <Square className="w-4 h-4" />
+                                        )}
+                                    </button>
+                                )}
+                            </div>
+                            <div className="flex items-center">Order ID</div>
+                            <div className="flex items-center">Customer Name</div>
+                            <div className="flex items-center">Status</div>
+                            <div className="flex items-center justify-end">Amount</div>
                         </div>
-                    ) : filteredOrders.length === 0 ? (
-                        <div className="py-12 text-center text-[hsl(var(--muted-foreground))]">
-                            <Package className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                            <p>
-                                {searchQuery || statusFilter !== 'all'
-                                    ? 'No orders match your filters'
-                                    : `No ${selectedMealType} orders for this date`}
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="overflow-x-auto">
-                            <table className="w-full">
-                                <thead>
-                                    <tr className="border-b border-[hsl(var(--border))]">
-                                        <th className="text-left py-3 px-2 w-10">
-                                            {selectableOrdersCount > 0 && (
+
+                        {/* List Items */}
+                        <div className="divide-y divide-zinc-700">
+                            {filteredOrders.map((order) => {
+                                const isSelectable = order.status === 'pending' || order.status === 'accepted';
+                                const isSelected = selectedOrderIds.has(order.id);
+                                const timeString = new Date(order.order_date).toLocaleTimeString('en-IN', {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    hour12: true
+                                }).toLowerCase();
+
+                                return (
+                                    <div
+                                        key={order.id}
+                                        className={cn(
+                                            "group flex flex-col md:grid md:grid-cols-[50px_1.5fr_2fr_1.5fr_1fr] gap-y-4 md:gap-6 px-6 py-5 md:py-6 transition-all duration-200",
+                                            isSelected ? "bg-emerald-500/5 hover:bg-emerald-500/10" : "hover:bg-zinc-800/30"
+                                        )}
+                                    >
+                                        {/* Mobile Top Row: Checkbox + ID + Amount */}
+                                        <div className="flex md:hidden items-center justify-between mb-2">
+                                            <div className="flex items-center gap-3">
+                                                {isSelectable && (
+                                                    <button onClick={() => toggleOrderSelection(order.id)}>
+                                                        {isSelected ? (
+                                                            <CheckSquare className="w-4 h-4 text-emerald-500" />
+                                                        ) : (
+                                                            <Square className="w-4 h-4 text-zinc-600" />
+                                                        )}
+                                                    </button>
+                                                )}
+                                                <span className="text-xs font-medium text-zinc-500">
+                                                    #{order.id.substring(0, 8)}...
+                                                </span>
+                                            </div>
+                                            <span className="font-bold text-white text-sm tracking-wide">
+                                                ₹{Number(order.total_amount || 0).toFixed(2)}
+                                            </span>
+                                        </div>
+
+                                        {/* Desktop Checkbox Column */}
+                                        <div className="hidden md:flex items-center">
+                                            {isSelectable && (
                                                 <button
-                                                    onClick={toggleSelectAll}
-                                                    className="p-1 hover:bg-[hsl(var(--muted))] rounded transition-colors"
-                                                    title="Select all"
+                                                    onClick={() => toggleOrderSelection(order.id)}
+                                                    className="text-zinc-600 hover:text-white transition-colors"
                                                 >
-                                                    {selectedOrderIds.size === selectableOrdersCount && selectableOrdersCount > 0 ? (
-                                                        <CheckSquare className="w-5 h-5 text-[hsl(var(--primary))]" />
+                                                    {isSelected ? (
+                                                        <CheckSquare className="w-4 h-4 text-emerald-500" />
                                                     ) : (
-                                                        <Square className="w-5 h-5 text-[hsl(var(--muted-foreground))]" />
+                                                        <Square className="w-4 h-4" />
                                                     )}
                                                 </button>
                                             )}
-                                        </th>
-                                        <th className="text-left py-3 px-4 text-sm font-semibold text-[hsl(var(--foreground))]">
-                                            Order ID
-                                        </th>
-                                        <th className="text-left py-3 px-4 text-sm font-semibold text-[hsl(var(--foreground))]">
-                                            Customer Name
-                                        </th>
-                                        <th className="text-left py-3 px-4 text-sm font-semibold text-[hsl(var(--foreground))]">
-                                            Type
-                                        </th>
-                                        <th className="text-left py-3 px-4 text-sm font-semibold text-[hsl(var(--foreground))]">
-                                            Status
-                                        </th>
-                                        <th className="text-right py-3 px-4 text-sm font-semibold text-[hsl(var(--foreground))]">
-                                            Amount
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {filteredOrders.map((order) => {
-                                        const isSelectable = order.status === 'pending' || order.status === 'accepted';
-                                        const isSelected = selectedOrderIds.has(order.id);
+                                        </div>
 
-                                        return (
-                                            <tr
-                                                key={order.id}
-                                                className={`border-b border-[hsl(var(--border))] hover:bg-[hsl(var(--muted))]/50 transition-colors ${isSelected ? 'bg-[hsl(var(--primary))]/5' : ''
-                                                    }`}
-                                            >
-                                                <td className="py-3 px-2">
-                                                    {isSelectable && (
-                                                        <button
-                                                            onClick={() => toggleOrderSelection(order.id)}
-                                                            className="p-1 hover:bg-[hsl(var(--muted))] rounded transition-colors"
-                                                        >
-                                                            {isSelected ? (
-                                                                <CheckSquare className="w-5 h-5 text-[hsl(var(--primary))]" />
-                                                            ) : (
-                                                                <Square className="w-5 h-5 text-[hsl(var(--muted-foreground))]" />
-                                                            )}
-                                                        </button>
+                                        {/* Order ID (Desktop) */}
+                                        <div className="hidden md:flex items-center">
+                                            <span className="text-sm font-medium text-zinc-400 group-hover:text-zinc-300 transition-colors truncate">
+                                                {order.id.substring(0, 10)}...
+                                            </span>
+                                        </div>
+
+                                        {/* Customer Name + Time */}
+                                        <div className="flex flex-col justify-center min-w-0">
+                                            <span className="text-sm font-bold text-white group-hover:text-emerald-50 transition-colors truncate mb-1">
+                                                {order.customer_name || 'Unknown User'}
+                                            </span>
+                                            <span className="text-[11px] font-medium text-zinc-500">
+                                                {timeString}
+                                            </span>
+                                        </div>
+
+                                        {/* Status & Actions */}
+                                        <div className="flex items-center">
+                                            {/* Loading State */}
+                                            {updatingOrderId === order.id || (isBulkUpdating && isSelected) ? (
+                                                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-800/50 border border-zinc-700">
+                                                    <div className="w-3 h-3 border-2 border-zinc-500 border-t-transparent rounded-full animate-spin" />
+                                                    <span className="text-xs text-zinc-400">Updating...</span>
+                                                </div>
+                                            ) : (
+                                                <div className="flex items-center gap-3">
+                                                    {/* Status Badge - Matching Screenshot */}
+                                                    {order.status === 'delivered' && (
+                                                        <span className="inline-flex items-center justify-center px-4 py-1.5 rounded-full text-[11px] font-bold bg-[#1a2e26] text-[#4ade80] border border-[#234f3a] tracking-wider uppercase shadow-[0_0_10px_rgba(74,222,128,0.1)]">
+                                                            Delivered
+                                                        </span>
                                                     )}
-                                                </td>
-                                                <td className="py-3 px-4 text-sm text-[hsl(var(--muted-foreground))]">
-                                                    <code className="bg-[hsl(var(--muted))] px-1.5 py-0.5 rounded text-xs">
-                                                        {order.id.substring(0, 8)}...
-                                                    </code>
-                                                </td>
-                                                <td className="py-3 px-4">
-                                                    <div>
-                                                        <p className="text-sm font-medium text-[hsl(var(--foreground))]">
-                                                            {order.customer_name || 'Unknown'}
-                                                        </p>
-                                                        <p className="text-xs text-[hsl(var(--muted-foreground))]">
-                                                            {new Date(order.order_date).toLocaleTimeString('en-IN', {
-                                                                hour: '2-digit',
-                                                                minute: '2-digit'
-                                                            })}
-                                                        </p>
-                                                    </div>
-                                                </td>
-                                                <td className="py-3 px-4">
-                                                    <span className="text-sm capitalize text-[hsl(var(--foreground))]">
-                                                        {order.meal_type}
-                                                    </span>
-                                                </td>
-                                                <td className="py-3 px-4">
-                                                    {updatingOrderId === order.id || (isBulkUpdating && isSelected) ? (
-                                                        <div className="w-5 h-5 border-2 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin" />
-                                                    ) : order.status === 'cancelled_by_customer' || order.status === 'cancelled_by_vendor' ? (
-                                                        <div className="flex items-center gap-2">
-                                                            <Badge variant="error" className="text-xs">
-                                                                {order.status === 'cancelled_by_customer' ? 'BY CUSTOMER' : 'BY VENDOR'}
-                                                            </Badge>
-                                                            <div className="flex items-center gap-1 text-xs text-red-600 dark:text-red-400" title={order.status === 'cancelled_by_customer' ? 'Cancelled by customer' : 'Cancelled by vendor'}>
-                                                                <UserX className="w-4 h-4" />
-                                                            </div>
-                                                        </div>
-                                                    ) : order.status === 'delivered' ? (
-                                                        <Badge variant={getOrderStatusBadge('delivered')} className="text-xs">
-                                                            DELIVERED
-                                                        </Badge>
-                                                    ) : (
-                                                        <div className="flex gap-1">
+                                                    {order.status === 'cancelled_by_customer' && (
+                                                        <span className="inline-flex items-center justify-center px-4 py-1.5 rounded-full text-[11px] font-bold bg-zinc-800/80 text-zinc-500 border border-zinc-700 tracking-wider uppercase">
+                                                            Cancelled
+                                                        </span>
+                                                    )}
+                                                    {order.status === 'cancelled_by_vendor' && (
+                                                        <span className="inline-flex items-center justify-center px-4 py-1.5 rounded-full text-[11px] font-bold bg-red-950/30 text-red-500 border border-red-900/40 tracking-wider uppercase">
+                                                            Cancelled
+                                                        </span>
+                                                    )}
+                                                    {order.status === 'pending' && (
+                                                        <div className="flex items-center gap-3">
                                                             <Button
                                                                 size="sm"
-                                                                variant={order.status === 'accepted' ? 'default' : 'outline'}
                                                                 onClick={() => handleStatusUpdate(order.id, 'accepted')}
-                                                                disabled={updatingOrderId === order.id || order.status === 'accepted'}
-                                                                className="p-2"
-                                                                title="Accept"
+                                                                className="h-8 px-4 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shadow-lg shadow-blue-500/20 tracking-wide"
                                                             >
-                                                                <CheckCircle className="w-4 h-4" />
+                                                                Accept
                                                             </Button>
-                                                            <Button
-                                                                size="sm"
-                                                                variant="outline"
-                                                                onClick={() => handleStatusUpdate(order.id, 'delivered')}
-                                                                disabled={updatingOrderId === order.id || order.status === 'pending'}
-                                                                className="p-2"
-                                                                title={order.status === 'pending' ? 'Accept the order first' : 'Delivered'}
-                                                            >
-                                                                <Truck className="w-4 h-4" />
-                                                            </Button>
-                                                            <Button
-                                                                size="sm"
-                                                                variant="outline"
+                                                            <button
                                                                 onClick={() => handleCancelClick(order)}
-                                                                disabled={updatingOrderId === order.id}
-                                                                className="p-2"
-                                                                title="Cancel"
+                                                                className="p-2 rounded-full text-zinc-600 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                                                                title="Cancel Order"
                                                             >
-                                                                <XCircle className="w-4 h-4" />
+                                                                <XCircle className="w-5 h-5" />
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                    {order.status === 'accepted' && (
+                                                        <div className="flex items-center gap-3">
+                                                            <Button
+                                                                size="sm"
+                                                                onClick={() => handleStatusUpdate(order.id, 'delivered')}
+                                                                className="h-8 px-4 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-lg shadow-emerald-500/20 tracking-wide"
+                                                            >
+                                                                Deliver
                                                             </Button>
                                                         </div>
                                                     )}
-                                                </td>
-                                                <td className="py-3 px-4 text-right">
-                                                    <span className="text-sm font-semibold text-[hsl(var(--primary))]">
-                                                        ₹{Number(order.total_amount || 0).toFixed(2)}
-                                                    </span>
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* Amount (Desktop) */}
+                                        <div className="hidden md:flex items-center justify-end text-sm font-bold text-white tracking-wide tabular-nums">
+                                            ₹{Number(order.total_amount || 0).toFixed(2)}
+                                        </div>
+                                    </div>
+                                );
+                            })}
                         </div>
-                    )}
-                </CardContent>
-            </Card>
+                    </div>
+                )}
+            </div>
 
             {/* Cancel Order Dialog */}
             {

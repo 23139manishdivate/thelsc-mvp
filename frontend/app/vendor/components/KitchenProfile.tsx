@@ -269,38 +269,51 @@ export default function KitchenProfile() {
                             {menuItems.map((item) => (
                                 <div
                                     key={item.id}
-                                    className="border border-[hsl(var(--border))] rounded-lg p-4 hover:shadow-md transition-shadow"
+                                    className="group relative overflow-hidden rounded-2xl bg-zinc-900 p-5 transition-all duration-300 hover:shadow-lg hover:shadow-black/50"
                                 >
-                                    <div className="flex items-start justify-between mb-2">
-                                        <div>
-                                            <h4 className="font-semibold text-[hsl(var(--foreground))]">
+
+                                    <div className="flex items-start justify-between mb-3">
+                                        <div className="space-y-1">
+                                            <h4 className="text-xl font-bold tracking-tight text-white group-hover:text-[hsl(var(--primary))] transition-colors">
                                                 {item.item_name}
                                             </h4>
-                                            <p className="text-sm text-[hsl(var(--muted-foreground))] mt-1">
-                                                {item.description || 'No description'}
+                                            <p className="text-sm font-medium text-[hsl(var(--muted-foreground))] line-clamp-2">
+                                                {item.description || 'No description provided'}
                                             </p>
                                         </div>
-                                        <Badge variant={item.is_available ? 'success' : 'default'}>
+                                        <Badge
+                                            variant={item.is_available ? 'success' : 'secondary'}
+                                            className="ml-2 shrink-0 px-3 py-1 text-xs font-semibold shadow-sm"
+                                        >
                                             {item.is_available ? 'Available' : 'Unavailable'}
                                         </Badge>
                                     </div>
 
-                                    <div className="flex items-center justify-between mt-4">
-                                        <span className="text-lg font-semibold text-[hsl(var(--primary))]">
-                                            ₹{item.price}
-                                        </span>
-                                        <div className="flex gap-2">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-6 pt-4 border-t border-white/5">
+                                        <div className="flex flex-col">
+                                            <span className="text-xs font-medium text-[hsl(var(--muted-foreground))] uppercase tracking-wider">
+                                                Price
+                                            </span>
+                                            <span className="text-2xl font-bold tracking-tight text-[hsl(var(--primary))]">
+                                                ₹{item.price}
+                                            </span>
+                                        </div>
+
+                                        <div className="flex gap-2 w-full sm:w-auto">
                                             <Button
                                                 size="sm"
-                                                variant="outline"
+                                                className="flex-1 sm:flex-none h-9 px-4 rounded-xl bg-[hsl(var(--primary))]/10 text-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))] hover:text-white border-0 transition-all duration-300 font-medium"
                                                 onClick={() => handleEditMenuItem(item)}
                                             >
-                                                <Edit className="w-4 h-4 mr-1" />
+                                                <Edit className="w-4 h-4 mr-1.5" />
                                                 Edit
                                             </Button>
+
                                             <Button
                                                 size="sm"
-                                                variant={item.is_available ? 'outline' : 'primary'}
+                                                className={item.is_available
+                                                    ? "flex-1 sm:flex-none h-9 px-4 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border-0 transition-all duration-300 font-medium"
+                                                    : "flex-1 sm:flex-none h-9 px-4 rounded-xl bg-gradient-to-r from-[hsl(var(--primary))] to-emerald-600 text-white shadow-lg shadow-[hsl(var(--primary))]/20 hover:shadow-[hsl(var(--primary))]/40 border-0 transition-all duration-300 font-medium"}
                                                 onClick={() => toggleItemAvailability(item)}
                                             >
                                                 {item.is_available ? 'Disable' : 'Enable'}

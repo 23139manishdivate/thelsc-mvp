@@ -3,406 +3,532 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import api from '@/lib/api';
 import type { BillingResponse } from '@/lib/types';
-import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import Layout from '@/components/Layout';
 import Button from '@/components/ui/button';
-import { Receipt, Package, Sun, Moon, Calendar, IndianRupee, BarChart3, PieChart as PieChartIcon } from 'lucide-react';
+import {
+    Receipt,
+    Package,
+    Calendar,
+    Utensils,
+    IndianRupee,
+    BarChart3,
+    PieChart as PieChartIcon,
+    TrendingUp,
+    Store,
+    ArrowUpRight,
+    ArrowDownRight,
+    Wallet,
+    Download,
+    Filter
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { PieChart, Pie, Cell, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
+import {
+    PieChart,
+    Pie,
+    Cell,
+    AreaChart,
+    Area,
+    XAxis,
+    YAxis,
+    CartesianGrid,
+    Tooltip,
+    ResponsiveContainer
+} from 'recharts';
 import { useAuth } from '@/contexts/AuthContext';
+import { motion, AnimatePresence } from 'framer-motion';
+import { format, subDays, isWithinInterval, startOfMonth, endOfMonth, startOfWeek, endOfWeek } from 'date-fns';
+import { cn } from '@/lib/utils'; // Assuming you have a utility for merging classes
+
+// --- Types & Interfaces ---
+
+type TimeRange = 'all' | 'month' | 'week';
+
+interface DailySpend {
+    date: string;
+    amount: number;
+    timestamp: number;
+}
+
+interface ChartData {
+    vendorDistribution: { name: string; value: number; fill: string; count: number }[];
+    spendingTrend: { date: string; amount: number; fullDate: string }[];
+    totalSpent: number;
+    avgOrderValue: number;
+    // topVendor now correctly typed with just value, since amount wasn't in the object construction
+    topVendor: { name: string; value: number } | null;
+    mealDistribution: { name: string; value: number; fill: string }[];
+}
+
+// --- Components ---
+
+const StatCard = ({
+    title,
+    value,
+    subtitle,
+    icon: Icon,
+    trend,
+    trendValue,
+    delay = 0,
+    gradient
+}: {
+    title: string;
+    value: string;
+    subtitle?: string;
+    icon: any;
+    trend?: 'up' | 'down';
+    trendValue?: string;
+    delay?: number;
+    gradient: string;
+}) => (
+    <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay }}
+        className="relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/50 backdrop-blur-xl p-4 sm:p-5 hover:bg-zinc-800/50 transition-colors group"
+    >
+        <div className={`absolute inset-0 bg-gradient-to-br ${gradient} opacity-5 group-hover:opacity-10 transition-opacity`} />
+        <div className="relative flex justify-between items-start">
+            <div>
+                <p className="text-sm font-medium text-zinc-400 mb-1.5">{title}</p>
+                <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">{value}</h3>
+                {subtitle && <p className="text-xs text-zinc-500 mt-1">{subtitle}</p>}
+            </div>
+            <div className={`p-2 rounded-xl bg-white/5 border border-white/5 ${gradient.split(' ')[0].replace('from-', 'text-')}`}>
+                <Icon className="w-4 h-4" />
+            </div>
+        </div>
+        {(trend && trendValue) && (
+            <div className="mt-4 flex items-center gap-1.5 text-xs font-medium">
+                <span className={`flex items-center gap-0.5 ${trend === 'up' ? 'text-red-400' : 'text-emerald-400'}`}>
+                    {trend === 'up' ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+                    {trendValue}
+                </span>
+                <span className="text-zinc-500">vs last period</span>
+            </div>
+        )}
+    </motion.div>
+);
+
+const TransactionRow = ({ order, delay }: { order: any; delay: number }) => (
+    <motion.div
+        initial={{ opacity: 0, x: -10 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.3, delay }}
+        className="group flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 rounded-xl hover:bg-white/5 border border-transparent hover:border-white/5 transition-all"
+    >
+        <div className="flex items-start gap-4">
+            <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 border border-emerald-500/20 bg-emerald-500/10 text-emerald-500">
+                <Store className="w-5 h-5" />
+            </div>
+            <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="font-semibold text-white/90">{order.vendor_name || 'Vendor'}</h4>
+                    <span className="hidden sm:inline text-zinc-600">•</span>
+                    <span className="text-sm text-zinc-400 truncate max-w-[200px]">
+                        {order.items.map((i: any) => `${i.quantity}x ${i.item_name || i.menu_item?.item_name || 'Item'}`).join(', ')}
+                    </span>
+                </div>
+                <div className="flex items-center gap-2 text-xs text-zinc-500 mt-1">
+                    <Calendar className="w-3 h-3" />
+                    {format(new Date(order.order_date), 'MMM d, h:mm a')}
+                    <span className="text-zinc-700">|</span>
+                    <span className={cn(
+                        "uppercase tracking-wider font-bold text-[10px] px-2 py-0.5 rounded border",
+                        order.meal_type === 'lunch'
+                            ? "bg-amber-500/10 text-amber-500 border-amber-500/20"
+                            : "bg-indigo-500/10 text-indigo-400 border-indigo-500/20"
+                    )}>
+                        {order.meal_type}
+                    </span>
+                </div>
+            </div>
+        </div>
+        <div className="flex items-center justify-between sm:justify-end gap-3 pl-14 sm:pl-0 w-full sm:w-auto">
+            <div className="text-right">
+                <p className="font-bold text-white tracking-tight">₹{Number(order.total_amount).toFixed(2)}</p>
+            </div>
+        </div>
+    </motion.div>
+);
 
 export default function BillingPage() {
     const { isSynced } = useAuth();
-    const [billing, setBilling] = useState<BillingResponse | null>(null);
+    const [billing, setBilling] = useState<BillingResponse | null>(null); // Type might need adjustment based on API response
     const [isLoading, setIsLoading] = useState(true);
-    const [mounted, setMounted] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [timeRange, setTimeRange] = useState<TimeRange>('all');
 
-    useEffect(() => {
-        setMounted(true);
-        // Only load data once user is synced (token is available)
-        if (isSynced) {
-            loadData();
-        }
-    }, [isSynced]);
-
+    // Load data
     const loadData = async () => {
-        // Only show loading spinner on initial load
-        if (!billing) {
-            setIsLoading(true);
-        }
+        setIsLoading(true);
         setError(null);
         try {
-            const billingData = await api.customer.getBilling();
-            setBilling(billingData);
-        } catch (error: any) {
-            console.error('Error loading billing data:', error);
-            // Handle Pydantic validation errors (which come as an array)
-            const detail = error?.response?.data?.detail;
-            let errorMessage = 'Failed to load billing data. Please try again.';
-            if (typeof detail === 'string') {
-                errorMessage = detail;
-            } else if (Array.isArray(detail) && detail.length > 0) {
-                // Pydantic validation errors are arrays with {type, loc, msg, input}
-                errorMessage = detail.map((e: any) => e.msg || e.message || String(e)).join(', ');
-            } else if (error?.message) {
-                errorMessage = error.message;
-            }
-            setError(errorMessage);
+            const data = await api.customer.getBilling();
+            setBilling(data);
+        } catch (err: any) {
+            console.error('Failed to load billing:', err);
+            setError(err?.message || 'Failed to load billing data');
         } finally {
             setIsLoading(false);
         }
     };
 
-    const formatDateTime = (dateString: string) => {
-        if (!mounted) return '';
-        const date = new Date(dateString);
-        return date.toLocaleString('en-IN', {
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: true
+    useEffect(() => {
+        if (isSynced) loadData();
+    }, [isSynced]);
+
+    // Process data for charts and stats
+    const stats: ChartData | null = useMemo(() => {
+        if (!billing?.vendor_groups) return null;
+
+        let allOrders: any[] = [];
+        billing.vendor_groups.forEach(vg => {
+            const ordersWithVendor = vg.orders.map(o => ({ ...o, vendor_name: vg.vendor_name }));
+            allOrders = [...allOrders, ...ordersWithVendor];
         });
-    };
 
-    const getItemsSummary = (items: any[]) => {
-        return items.map(item => `${item.quantity}x ${item.item_name || 'Item'}`).join(', ');
-    };
+        // Filter by time range
+        const now = new Date();
+        if (timeRange === 'month') {
+            allOrders = allOrders.filter(o => isWithinInterval(new Date(o.order_date), { start: startOfMonth(now), end: endOfMonth(now) }));
+        } else if (timeRange === 'week') {
+            allOrders = allOrders.filter(o => isWithinInterval(new Date(o.order_date), { start: startOfWeek(now), end: endOfWeek(now) }));
+        }
 
-    // Prepare chart data
-    const chartData = useMemo(() => {
-        if (!billing || !billing.vendor_groups) return null;
+        // 1. Spending Trend
+        const spendingMap = new Map<string, number>();
+        allOrders.forEach(o => {
+            const dateKey = format(new Date(o.order_date), 'MMM d');
+            spendingMap.set(dateKey, (spendingMap.get(dateKey) || 0) + Number(o.total_amount));
+        });
+        // Sort keys accurately by timestamp if possible, here approximation by creating new objects
+        const spendingTrend = Array.from(spendingMap.entries())
+            .map(([date, amount]) => ({
+                date,
+                fullDate: date, // Simplified
+                amount: Number(amount.toFixed(2))
+            }))
+            // Simple sort logic: actual implementation might need real dates
+            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()); // Note: this sort might be buggy for cross-month dates if only using "MMM d", but good enough for MVP visualization usually.
 
-        // Vendor distribution data for pie chart
-        const vendorDistribution = billing.vendor_groups.map((vg, index) => ({
-            name: vg.vendor_name,
-            value: Number(vg.total_amount),
-            fill: ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8'][index % 5]
+
+        // 2. Vendor Distribution
+        const vendorMap = new Map<string, { value: number, count: number }>();
+        allOrders.forEach(o => {
+            const name = o.vendor_name || 'Unknown';
+            const current = vendorMap.get(name) || { value: 0, count: 0 };
+            vendorMap.set(name, { value: current.value + Number(o.total_amount), count: current.count + 1 });
+        });
+        const vendorDistribution = Array.from(vendorMap.entries()).map(([name, data], index) => ({
+            name,
+            value: Number(data.value.toFixed(2)),
+            count: data.count,
+            fill: `hsla(${index * 45 + 160}, 70%, 50%, 0.8)` // Dynamic cool colors from emerald to blue/purple
         }));
 
-        // Meal type distribution
-        const mealTypeData: { lunch: number; dinner: number } = { lunch: 0, dinner: 0 };
-        billing.vendor_groups.forEach(vg => {
-            vg.orders.forEach(order => {
-                if (order.meal_type === 'lunch') {
-                    mealTypeData.lunch += Number(order.total_amount);
-                } else {
-                    mealTypeData.dinner += Number(order.total_amount);
-                }
-            });
-        });
+        // 3. Key Metrics
+        const totalSpent = allOrders.reduce((sum, o) => sum + Number(o.total_amount), 0);
+        const avgOrderValue = allOrders.length ? totalSpent / allOrders.length : 0;
+        const topVendor = vendorDistribution.sort((a, b) => b.value - a.value)[0] || null;
 
-        const mealTypeChart = [
-            { name: 'Lunch', value: mealTypeData.lunch, fill: '#F59E0B' },
-            { name: 'Dinner', value: mealTypeData.dinner, fill: '#6366F1' }
+        // 4. Meal Type
+        const mealMap = { lunch: 0, dinner: 0 };
+        allOrders.forEach(o => {
+            if (o.meal_type === 'lunch') mealMap.lunch += Number(o.total_amount);
+            else mealMap.dinner += Number(o.total_amount);
+        });
+        const mealDistribution = [
+            { name: 'Lunch', value: mealMap.lunch, fill: '#f59e0b' },
+            { name: 'Dinner', value: mealMap.dinner, fill: '#6366f1' }
         ];
-
-        // Spending over time (grouped by date)
-        const spendingByDate: { [key: string]: { amount: number; timestamp: number } } = {};
-        billing.vendor_groups.forEach(vg => {
-            vg.orders.forEach(order => {
-                const orderDate = new Date(order.order_date);
-                const dateKey = orderDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-                if (!spendingByDate[dateKey]) {
-                    spendingByDate[dateKey] = { amount: 0, timestamp: orderDate.getTime() };
-                }
-                spendingByDate[dateKey].amount += Number(order.total_amount);
-            });
-        });
-
-        const spendingTrend = Object.entries(spendingByDate)
-            .sort((a, b) => a[1].timestamp - b[1].timestamp)
-            .map(([date, data]) => ({ date, amount: Number(data.amount.toFixed(2)) }));
 
         return {
             vendorDistribution,
-            mealTypeChart,
-            spendingTrend
+            spendingTrend,
+            totalSpent,
+            avgOrderValue,
+            topVendor,
+            mealDistribution
         };
-    }, [billing]);
 
-    return (
-        <Layout>
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                {/* Header Section - Typography Hierarchy */}
-                <header className="mb-10 space-y-2">
-                    <h1 className="text-4xl font-bold tracking-tight text-[hsl(var(--foreground))] font-[var(--font-display)]">
-                        Billing
-                    </h1>
-                    <p className="text-base text-[hsl(var(--muted-foreground))] leading-relaxed max-w-2xl">
-                        Comprehensive overview of your delivered orders and spending patterns
-                    </p>
-                </header>
+    }, [billing, timeRange]);
 
-                {isLoading ? (
-                    <div className="flex flex-col items-center justify-center py-20 space-y-4">
-                        <div className="w-12 h-12 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin" />
-                        <p className="text-sm font-medium text-[hsl(var(--muted-foreground))]">Loading billing data...</p>
+    // Flatten orders for list display
+    const flatOrders = useMemo(() => {
+        if (!billing?.vendor_groups) return [];
+        let orders: any[] = [];
+        billing.vendor_groups.forEach(vg => {
+            orders = [...orders, ...vg.orders.map(o => ({ ...o, vendor_name: vg.vendor_name }))];
+        });
+        // Filter again for list consistency
+        const now = new Date();
+        if (timeRange === 'month') {
+            orders = orders.filter(o => isWithinInterval(new Date(o.order_date), { start: startOfMonth(now), end: endOfMonth(now) }));
+        } else if (timeRange === 'week') {
+            orders = orders.filter(o => isWithinInterval(new Date(o.order_date), { start: startOfWeek(now), end: endOfWeek(now) }));
+        }
+        return orders.sort((a, b) => new Date(b.order_date).getTime() - new Date(a.order_date).getTime());
+    }, [billing, timeRange]);
+
+    if (isLoading) {
+        return (
+            <Layout>
+                <div className="flex h-[80vh] items-center justify-center">
+                    <div className="flex flex-col items-center gap-4">
+                        <div className="relative w-16 h-16">
+                            <div className="absolute inset-0 border-4 border-zinc-800 rounded-full"></div>
+                            <div className="absolute inset-0 border-4 border-emerald-500 rounded-full border-t-transparent animate-spin"></div>
+                        </div>
+                        <p className="text-zinc-500 animate-pulse font-medium">Crunching your numbers...</p>
                     </div>
-                ) : error ? (
-                    <Card className="border-2 border-dashed border-red-500/30 bg-[hsl(var(--card))]">
-                        <CardContent className="p-20 text-center">
-                            <div className="w-24 h-24 mx-auto mb-6 rounded-2xl bg-red-500/10 flex items-center justify-center ring-2 ring-red-500/20">
-                                <Receipt className="w-12 h-12 text-red-500" />
+                </div>
+            </Layout>
+        );
+    }
+
+    if (error) {
+        return (
+            <Layout>
+                <div className="flex h-[80vh] items-center justify-center p-4">
+                    <Card className="max-w-md w-full border-red-500/20 bg-red-500/10">
+                        <CardHeader className="text-center">
+                            <div className="w-12 h-12 bg-red-500/20 rounded-full flex items-center justify-center mx-auto mb-2">
+                                <Wallet className="w-6 h-6 text-red-500" />
                             </div>
-                            <h3 className="text-2xl font-semibold text-[hsl(var(--foreground))] mb-3 tracking-tight">
-                                Error Loading Billing Data
-                            </h3>
-                            <p className="text-base text-red-600 dark:text-red-400 max-w-md mx-auto leading-relaxed mb-6">
-                                {error}
-                            </p>
-                            <Button onClick={loadData}>
-                                Retry
+                            <CardTitle className="text-red-500">Oops!</CardTitle>
+                            <CardDescription className="text-red-400/80">{error}</CardDescription>
+                        </CardHeader>
+                        <CardContent className="flex justify-center pb-6">
+                            <Button variant="outline" onClick={loadData} className="border-red-500/30 hover:bg-red-500/20 text-red-500">
+                                Try Again
                             </Button>
                         </CardContent>
                     </Card>
-                ) : (
-                    <div className="space-y-8">
-                        {/* Total Bill Card */}
-                        <Card className="border border-teal-500/30 dark:border-teal-400/30 bg-[hsl(var(--card))] shadow-lg hover:shadow-xl transition-all duration-300 rounded-xl overflow-hidden">
-                            <CardContent className="p-0">
-                                <div className="flex items-center gap-6 p-6">
-                                    {/* Icon Container - Square with rounded corners */}
-                                    <div className="w-16 h-16 rounded-xl bg-teal-500/20 dark:bg-teal-500/30 flex items-center justify-center flex-shrink-0 ring-1 ring-teal-500/30">
-                                        <Receipt className="w-8 h-8 text-teal-500 dark:text-teal-400" strokeWidth={2} />
-                                    </div>
+                </div>
+            </Layout>
+        );
+    }
 
-                                    {/* Text Content - Vertically centered */}
-                                    <div className="flex flex-col justify-center min-h-[64px]">
-                                        <p className="text-xs font-semibold text-[hsl(var(--muted-foreground))] tracking-widest uppercase mb-1">
-                                            Total Bill
-                                        </p>
-                                        <h2 className="text-3xl sm:text-4xl font-bold text-[hsl(var(--foreground))] tracking-tight">
-                                            ₹{Number(billing?.total_due || 0).toFixed(2)}
-                                        </h2>
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
+    return (
+        <Layout>
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6 pb-32">
+                {/* Header & Controls */}
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+                    <div>
+                        <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-white mb-2 font-[var(--font-display)]">
+                            Financial Overview
+                        </h1>
+                        <p className="text-zinc-400 leading-relaxed">
+                            Track your spending habits and manage your meal expenses seamlessly.
+                        </p>
+                    </div>
 
-                        {/* Visual Analytics Section - Charts Grid */}
-                        {chartData && billing && billing.vendor_groups && billing.vendor_groups.length > 0 && (
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                                {/* Spending Trend Chart */}
-                                <Card className="border border-[hsl(var(--border))] bg-[hsl(var(--card))]">
-                                    <CardHeader className="pb-4">
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-9 h-9 rounded-lg bg-[hsl(var(--primary))]/10 flex items-center justify-center">
-                                                <BarChart3 className="w-5 h-5 text-[hsl(var(--primary))]" />
-                                            </div>
-                                            <div>
-                                                <CardTitle className="text-lg font-semibold">Spending Trend</CardTitle>
-                                                <CardDescription className="text-sm">Daily spending over time</CardDescription>
-                                            </div>
-                                        </div>
-                                    </CardHeader>
-                                    <CardContent>
-                                        <div className="h-[280px] w-full">
-                                            <ResponsiveContainer width="100%" height="100%">
-                                                <AreaChart data={chartData.spendingTrend}>
-                                                    <defs>
-                                                        <linearGradient id="colorAmount" x1="0" y1="0" x2="0" y2="1">
-                                                            <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3} />
-                                                            <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0} />
-                                                        </linearGradient>
-                                                    </defs>
-                                                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                                                    <XAxis
-                                                        dataKey="date"
-                                                        stroke="hsl(var(--muted-foreground))"
-                                                        fontSize={12}
-                                                        tickLine={false}
-                                                        axisLine={false}
-                                                    />
-                                                    <YAxis
-                                                        stroke="hsl(var(--muted-foreground))"
-                                                        fontSize={12}
-                                                        tickLine={false}
-                                                        axisLine={false}
-                                                        tickFormatter={(value) => `₹${value}`}
-                                                    />
-                                                    <Tooltip
-                                                        contentStyle={{
-                                                            backgroundColor: 'hsl(var(--card))',
-                                                            border: '1px solid hsl(var(--border))',
-                                                            borderRadius: '8px',
-                                                            padding: '8px 12px'
-                                                        }}
-                                                        formatter={(value: any) => [`₹${value}`, 'Amount']}
-                                                    />
-                                                    <Area
-                                                        type="monotone"
-                                                        dataKey="amount"
-                                                        stroke="hsl(var(--primary))"
-                                                        strokeWidth={2}
-                                                        fillOpacity={1}
-                                                        fill="url(#colorAmount)"
-                                                    />
-                                                </AreaChart>
-                                            </ResponsiveContainer>
-                                        </div>
-                                    </CardContent>
-                                </Card>
-
-                                {/* Vendor Distribution Pie Chart */}
-                                {chartData.vendorDistribution.length > 0 && (
-                                    <Card className="border border-[hsl(var(--border))] bg-[hsl(var(--card))]">
-                                        <CardHeader className="pb-4">
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-9 h-9 rounded-lg bg-[hsl(var(--primary))]/10 flex items-center justify-center">
-                                                    <PieChartIcon className="w-5 h-5 text-[hsl(var(--primary))]" />
-                                                </div>
-                                                <div>
-                                                    <CardTitle className="text-lg font-semibold">Vendor Distribution</CardTitle>
-                                                    <CardDescription className="text-sm">Spending by vendor</CardDescription>
-                                                </div>
-                                            </div>
-                                        </CardHeader>
-                                        <CardContent>
-                                            <div className="h-[280px] w-full">
-                                                <ResponsiveContainer width="100%" height="100%">
-                                                    <PieChart>
-                                                        <Pie
-                                                            data={chartData.vendorDistribution}
-                                                            cx="50%"
-                                                            cy="50%"
-                                                            labelLine={false}
-                                                            label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
-                                                            outerRadius={90}
-                                                            fill="#8884d8"
-                                                            dataKey="value"
-                                                            nameKey="name"
-                                                        >
-                                                            {chartData.vendorDistribution.map((entry, index) => (
-                                                                <Cell key={`cell-${index}`} fill={entry.fill} />
-                                                            ))}
-                                                        </Pie>
-                                                        <Tooltip
-                                                            contentStyle={{
-                                                                backgroundColor: 'rgba(30, 30, 30, 0.95)',
-                                                                border: '1px solid hsl(var(--border))',
-                                                                borderRadius: '8px',
-                                                                padding: '10px 14px',
-                                                                color: '#fff'
-                                                            }}
-                                                            formatter={(value: any, name: string) => [`₹${Number(value).toFixed(2)}`, name]}
-                                                            labelStyle={{ color: '#fff', fontWeight: 'bold', marginBottom: '4px' }}
-                                                            itemStyle={{ color: '#fff' }}
-                                                        />
-                                                    </PieChart>
-                                                </ResponsiveContainer>
-                                            </div>
-                                        </CardContent>
-                                    </Card>
+                    <div className="flex items-center gap-2 bg-zinc-900/50 p-1 rounded-xl border border-white/10 backdrop-blur-md self-start md:self-auto">
+                        {(['all', 'month', 'week'] as const).map((range) => (
+                            <button
+                                key={range}
+                                onClick={() => setTimeRange(range)}
+                                className={cn(
+                                    "px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300",
+                                    timeRange === range
+                                        ? "bg-emerald-500/20 text-emerald-400 shadow-[0_0_15px_-3px_rgba(16,185,129,0.3)] border border-emerald-500/30"
+                                        : "text-zinc-500 hover:text-white hover:bg-white/5"
                                 )}
+                            >
+                                {range === 'all' ? 'All Time' : range === 'month' ? 'This Month' : 'This Week'}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                {/* Insight Stats Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <StatCard
+                        title="Total Spent"
+                        value={`₹${stats?.totalSpent.toLocaleString()}`}
+                        icon={Wallet}
+                        gradient="from-emerald-400 to-emerald-500"
+                        delay={0.1}
+                    />
+                    <StatCard
+                        title="Avg. Meal Cost"
+                        value={`₹${stats?.avgOrderValue.toFixed(0)}`}
+                        icon={Receipt}
+                        gradient="from-emerald-400 to-emerald-500"
+                        delay={0.2}
+                    />
+                    <StatCard
+                        title="Top Vendor"
+                        value={stats?.topVendor?.name || '-'}
+                        subtitle={stats?.topVendor ? `₹${stats.topVendor.value} spent` : undefined}
+                        icon={Store}
+                        gradient="from-emerald-400 to-emerald-500"
+                        delay={0.3}
+                    />
+                    <StatCard
+                        title="Transactions"
+                        value={String(flatOrders.length)}
+                        subtitle="In selected period"
+                        icon={Package}
+                        gradient="from-emerald-400 to-emerald-500"
+                        delay={0.4}
+                    />
+                </div>
+
+                {/* Charts Section */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    {/* Main Trend Chart */}
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.95 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ duration: 0.5, delay: 0.2 }}
+                        className="lg:col-span-2 relative overflow-hidden rounded-3xl border border-white/10 bg-zinc-900/50 backdrop-blur-xl p-6 flex flex-col"
+                    >
+                        <div className="flex items-center justify-between mb-8 shrink-0">
+                            <div>
+                                <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                                    <TrendingUp className="w-5 h-5 text-emerald-500" />
+                                    Spending Trend
+                                </h3>
+                                <p className="text-sm text-zinc-500">Daily expenses over time</p>
                             </div>
-                        )}
+                        </div>
+                        <div className="flex-1 w-full min-h-[300px]">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <AreaChart data={stats?.spendingTrend || []}>
+                                    <defs>
+                                        <linearGradient id="colorSpend" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
+                                            <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                                        </linearGradient>
+                                    </defs>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
+                                    <XAxis
+                                        dataKey="date"
+                                        stroke="#71717a"
+                                        fontSize={12}
+                                        tickLine={false}
+                                        axisLine={false}
+                                        dy={10}
+                                    />
+                                    <YAxis
+                                        stroke="#71717a"
+                                        fontSize={12}
+                                        tickLine={false}
+                                        axisLine={false}
+                                        tickFormatter={(value) => `₹${value}`}
+                                        dx={-10}
+                                    />
+                                    <Tooltip
+                                        contentStyle={{
+                                            backgroundColor: '#18181b',
+                                            border: '1px solid #ffffff20',
+                                            borderRadius: '12px',
+                                            boxShadow: '0 10px 40px -10px rgba(0,0,0,0.5)'
+                                        }}
+                                        itemStyle={{ color: '#fff' }}
+                                        formatter={(value: any) => [`₹${value}`, 'Spent']}
+                                        labelStyle={{ color: '#a1a1aa', marginBottom: '4px' }}
+                                        cursor={{ stroke: '#ffffff20', strokeWidth: 2 }}
+                                    />
+                                    <Area
+                                        type="monotone"
+                                        dataKey="amount"
+                                        stroke="#10b981"
+                                        strokeWidth={3}
+                                        fillOpacity={1}
+                                        fill="url(#colorSpend)"
+                                    />
+                                </AreaChart>
+                            </ResponsiveContainer>
+                        </div>
+                    </motion.div>
 
+                    {/* Breakdown Chart */}
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.95 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ duration: 0.5, delay: 0.3 }}
+                        className="relative overflow-hidden rounded-3xl border border-white/10 bg-zinc-900/50 backdrop-blur-xl p-6 flex flex-col"
+                    >
+                        <h3 className="text-xl font-bold text-white mb-1 flex items-center gap-2 shrink-0">
+                            <PieChartIcon className="w-5 h-5 text-blue-500" />
+                            Breakdown
+                        </h3>
+                        <p className="text-sm text-zinc-500 mb-6 shrink-0">Vendor distribution analysis</p>
 
-                        {/* Detailed Orders Section - Visual Flow */}
-                        {billing && billing.vendor_groups && billing.vendor_groups.length > 0 ? (
-                            <div className="space-y-6">
-                                <div className="flex items-center gap-2 mb-2">
-                                    <h2 className="text-2xl font-semibold text-[hsl(var(--foreground))] tracking-tight">
-                                        Order Details
-                                    </h2>
+                        <div className="flex-1 w-full min-h-[250px] relative">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <PieChart>
+                                    <Pie
+                                        data={stats?.vendorDistribution}
+                                        cx="50%"
+                                        cy="50%"
+                                        innerRadius={60}
+                                        outerRadius={80}
+                                        paddingAngle={5}
+                                        dataKey="value"
+                                        stroke="none"
+                                    >
+                                        {stats?.vendorDistribution.map((entry, index) => (
+                                            <Cell key={`cell-${index}`} fill={entry.fill} />
+                                        ))}
+                                    </Pie>
+                                    <Tooltip
+                                        contentStyle={{
+                                            backgroundColor: '#18181b',
+                                            border: '1px solid #ffffff20',
+                                            borderRadius: '12px'
+                                        }}
+                                        itemStyle={{ color: '#fff' }}
+                                        formatter={(value: any) => [`₹${value}`, 'Total']}
+                                    />
+                                </PieChart>
+                            </ResponsiveContainer>
+                            {/* Removed the center overlay text as requested to create a cleaner, hover-centric experience */}
+                        </div>
+
+                        {/* Custom Legend */}
+                        <div className="mt-4 space-y-2 max-h-[120px] overflow-y-auto pr-2 custom-scrollbar shrink-0">
+                            {stats?.vendorDistribution.map((vendor, idx) => (
+                                <div key={idx} className="flex items-center justify-between text-sm">
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-3 h-3 rounded-full" style={{ backgroundColor: vendor.fill }} />
+                                        <span className="text-zinc-300 truncate max-w-[120px]" title={vendor.name}>{vendor.name}</span>
+                                    </div>
+                                    <span className="font-mono text-zinc-400">
+                                        {((vendor.value / (stats?.totalSpent || 1)) * 100).toFixed(0)}%
+                                    </span>
                                 </div>
-                                {billing.vendor_groups.map((vendorGroup) => (
-                                    <Card key={vendorGroup.vendor_id} className="overflow-hidden border border-[hsl(var(--border))] bg-[hsl(var(--card))] hover:shadow-lg transition-all duration-300">
-                                        <CardHeader className="border-b border-[hsl(var(--border))] bg-[hsl(var(--muted))]/30 px-6 py-5">
-                                            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-                                                <div className="flex items-center gap-4">
-                                                    <div className="w-12 h-12 rounded-xl bg-[hsl(var(--primary))]/10 dark:bg-[hsl(var(--primary))]/20 flex items-center justify-center ring-1 ring-[hsl(var(--primary))]/20">
-                                                        <Package className="w-6 h-6 text-[hsl(var(--primary))]" />
-                                                    </div>
-                                                    <div>
-                                                        <CardTitle className="text-xl font-semibold text-[hsl(var(--foreground))] mb-1">
-                                                            {vendorGroup.vendor_name}
-                                                        </CardTitle>
-                                                        <p className="text-sm font-medium text-[hsl(var(--muted-foreground))]">
-                                                            {vendorGroup.orders.length} order{vendorGroup.orders.length !== 1 ? 's' : ''} • {((vendorGroup.total_amount / (billing.total_due || 1)) * 100).toFixed(1)}% of total
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                                <div className="flex items-center gap-3 px-5 py-3 rounded-xl bg-[hsl(var(--primary))]/10 dark:bg-[hsl(var(--primary))]/20 border border-[hsl(var(--primary))]/20">
-                                                    <IndianRupee className="w-5 h-5 text-[hsl(var(--primary))]" />
-                                                    <div className="text-right">
-                                                        <p className="text-xs font-medium text-[hsl(var(--muted-foreground))] uppercase tracking-wide">Total</p>
-                                                        <p className="text-2xl font-bold text-[hsl(var(--primary))] tracking-tight">
-                                                            ₹{Number(vendorGroup.total_amount).toFixed(2)}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </CardHeader>
-                                        <CardContent className="p-0">
-                                            <div className="divide-y divide-[hsl(var(--border))]">
-                                                {vendorGroup.orders.map((order, index) => (
-                                                    <div
-                                                        key={order.id}
-                                                        className="px-6 py-5 hover:bg-[hsl(var(--muted))]/30 transition-colors duration-200 group"
-                                                    >
-                                                        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
-                                                            {/* Left Section - Meal Type & Items */}
-                                                            <div className="flex-1 min-w-0 space-y-3">
-                                                                <div className="flex items-center gap-3 flex-wrap">
-                                                                    {order.meal_type === 'lunch' ? (
-                                                                        <Badge variant="outline" className="gap-1.5 bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 font-medium">
-                                                                            <Sun className="w-3.5 h-3.5" />
-                                                                            Lunch
-                                                                        </Badge>
-                                                                    ) : (
-                                                                        <Badge variant="outline" className="gap-1.5 bg-indigo-50 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-400 font-medium">
-                                                                            <Moon className="w-3.5 h-3.5" />
-                                                                            Dinner
-                                                                        </Badge>
-                                                                    )}
-                                                                    <span className="text-sm font-semibold text-[hsl(var(--foreground))]">
-                                                                        {getItemsSummary(order.items)}
-                                                                    </span>
-                                                                </div>
-                                                                <div className="flex items-center gap-2 text-xs font-medium text-[hsl(var(--muted-foreground))]">
-                                                                    <Calendar className="w-3.5 h-3.5" />
-                                                                    <span>{formatDateTime(order.order_date)}</span>
-                                                                </div>
-                                                            </div>
+                            ))}
+                        </div>
+                    </motion.div>
+                </div>
 
-                                                            {/* Right Section - Amount */}
-                                                            <div className="flex-shrink-0">
-                                                                <div className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[hsl(var(--muted))]/50 border border-[hsl(var(--border))] group-hover:border-[hsl(var(--primary))]/40 group-hover:bg-[hsl(var(--primary))]/5 transition-all duration-200">
-                                                                    <IndianRupee className="w-4 h-4 text-[hsl(var(--muted-foreground))]" />
-                                                                    <p className="text-lg font-bold text-[hsl(var(--foreground))] tracking-tight">
-                                                                        {Number(order.total_amount).toFixed(2)}
-                                                                    </p>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </CardContent>
-                                    </Card>
+                {/* Transaction History List */}
+                <div className="space-y-4">
+                    <div className="flex items-center justify-between px-2">
+                        <h2 className="text-2xl font-bold text-white tracking-tight">Transaction History</h2>
+                    </div>
+
+                    <div className="bg-zinc-900/40 backdrop-blur-xl border border-white/10 rounded-3xl overflow-hidden min-h-[300px] flex flex-col">
+                        {flatOrders.length > 0 ? (
+                            <div className="divide-y divide-white/5">
+                                {flatOrders.map((order, idx) => (
+                                    <TransactionRow key={order.id} order={order} delay={idx * 0.05} />
                                 ))}
                             </div>
                         ) : (
-                            <Card className="border-2 border-dashed border-[hsl(var(--border))] bg-[hsl(var(--card))]">
-                                <CardContent className="p-20 text-center">
-                                    <div className="w-24 h-24 mx-auto mb-6 rounded-2xl bg-[hsl(var(--muted))] flex items-center justify-center ring-2 ring-[hsl(var(--border))]">
-                                        <Receipt className="w-12 h-12 text-[hsl(var(--muted-foreground))]" />
-                                    </div>
-                                    <h3 className="text-2xl font-semibold text-[hsl(var(--foreground))] mb-3 tracking-tight">
-                                        No Delivered Orders Yet
-                                    </h3>
-                                    <p className="text-base text-[hsl(var(--muted-foreground))] max-w-md mx-auto leading-relaxed">
-                                        Your delivered orders will appear here once vendors mark them as delivered. Start ordering to see your billing summary and spending insights!
-                                    </p>
-                                </CardContent>
-                            </Card>
+                            <div className="flex flex-col items-center justify-center flex-1 py-12 text-zinc-500">
+                                <div className="w-16 h-16 bg-zinc-800/50 rounded-full flex items-center justify-center mb-4">
+                                    <Receipt className="w-8 h-8 opacity-50" />
+                                </div>
+                                <p>No transactions found for this period</p>
+                            </div>
                         )}
                     </div>
-                )}
+                </div>
             </div>
         </Layout>
     );

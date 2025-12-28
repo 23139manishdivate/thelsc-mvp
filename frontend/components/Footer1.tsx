@@ -71,10 +71,13 @@ export const Footer1 = () => {
     const [scrollProgress, setScrollProgress] = useState(0);
 
     useEffect(() => {
+        const container = document.getElementById('main-scroll-container');
+        if (!container) return;
+
         const handleScroll = () => {
-            const windowHeight = window.innerHeight;
-            const documentHeight = document.documentElement.scrollHeight;
-            const scrollTop = window.scrollY;
+            const windowHeight = container.clientHeight;
+            const documentHeight = container.scrollHeight;
+            const scrollTop = container.scrollTop;
             const scrollableDistance = documentHeight - windowHeight;
 
             // Calculate how close we are to the bottom (0 to 1)
@@ -90,8 +93,10 @@ export const Footer1 = () => {
             }
         };
 
-        window.addEventListener("scroll", handleScroll);
-        return () => window.removeEventListener("scroll", handleScroll);
+        container.addEventListener("scroll", handleScroll);
+        // Initial check
+        handleScroll();
+        return () => container.removeEventListener("scroll", handleScroll);
     }, []);
 
     return (
@@ -125,26 +130,26 @@ export const Footer1 = () => {
                         <div className="flex flex-col sm:flex-row gap-12 w-full">
                             <div className="flex flex-col text-sm leading-relaxed tracking-tight text-muted-foreground text-left gap-1">
                                 <p className="font-semibold text-foreground mb-2">Contact Us</p>
-                                <p>Email: support@tiffinsystem.com</p>
+                                <p>Email: support@thelsc.in</p>
                             </div>
                         </div>
                     </div>
 
                     {/* Right Section - Navigation Links */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-10 items-start">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-10 items-start lg:pl-20">
                         {navigationItems.map((item) => (
                             <div
                                 key={item.title}
                                 className="flex text-base gap-3 flex-col items-start"
                             >
                                 <p className="text-xl font-semibold text-foreground">{item.title}</p>
-                                <div className="flex flex-col gap-2">
+                                <div className="flex flex-col gap-3 relative z-20">
                                     {item.items &&
                                         item.items.map((subItem) => (
                                             <Link
                                                 key={subItem.title}
                                                 href={subItem.href}
-                                                className="text-muted-foreground hover:text-[hsl(var(--primary))] transition-colors text-sm cursor-pointer pointer-events-auto"
+                                                className="text-zinc-600 dark:text-zinc-200 hover:text-[hsl(var(--primary))] transition-colors text-sm font-medium cursor-pointer"
                                             >
                                                 {subItem.title}
                                             </Link>

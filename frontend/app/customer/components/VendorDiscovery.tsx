@@ -24,6 +24,8 @@ export default function VendorDiscovery() {
     const [vendorMenu, setVendorMenu] = useState<MenuItem[]>([]);
     const [isLoadingMenu, setIsLoadingMenu] = useState(false);
     const [showMenuModal, setShowMenuModal] = useState(false);
+    const [showConfirmDefaultModal, setShowConfirmDefaultModal] = useState(false);
+    const [pendingVendor, setPendingVendor] = useState<Vendor | null>(null);
     const { items, addItem, updateQuantity, removeItem, totalItems } = useCart();
 
 
@@ -86,11 +88,16 @@ export default function VendorDiscovery() {
         }
     };
 
-    const handleSetDefault = async (vendorId: string) => {
+    const handleSetDefault = async () => {
+        if (!pendingVendor) return;
+
         try {
-            await api.customer.setDefaultVendor({ vendor_id: vendorId });
+            await api.customer.setDefaultVendor({ vendor_id: pendingVendor.id });
             await loadDefaultVendor();
             await loadLockStatus();
+            // Close modal after success
+            setShowConfirmDefaultModal(false);
+            setPendingVendor(null);
             alert('Default vendor set successfully!');
         } catch (error: any) {
             console.error('Error setting default vendor:', error);
@@ -100,7 +107,14 @@ export default function VendorDiscovery() {
 
             // Show user-friendly error
             alert(errorMessage);
+            // Close modal on error too
+            setShowConfirmDefaultModal(false);
         }
+    };
+
+    const confirmSetDefault = (vendor: Vendor) => {
+        setPendingVendor(vendor);
+        setShowConfirmDefaultModal(true);
     };
 
     const handleViewMenu = async (vendor: Vendor) => {
@@ -128,23 +142,23 @@ export default function VendorDiscovery() {
         <div className="space-y-6">
             {/* Default Vendor Section */}
             {defaultVendor && (
-                <Card variant="glass" className="border-2 border-[hsl(var(--primary))]">
+                <Card className="bg-zinc-900 border border-emerald-500/20 shadow-xl">
                     <CardHeader>
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
-                                <Star className="w-5 h-5 text-[hsl(var(--primary))] fill-[hsl(var(--primary))]" />
-                                <CardTitle>Your Default Vendor</CardTitle>
+                                <Star className="w-5 h-5 text-emerald-500 fill-emerald-500" />
+                                <CardTitle className="text-emerald-500">Default Vendor</CardTitle>
                             </div>
                             {lockStatus && lockStatus.has_default_vendor && (
                                 <div className="flex items-center gap-2">
                                     {lockStatus.is_locked ? (
-                                        <div className="flex items-center gap-1 text-sm text-orange-600 dark:text-orange-400">
-                                            <Lock className="w-4 h-4" />
+                                        <div className="flex items-center gap-1 text-sm text-orange-500 bg-orange-500/10 px-2.5 py-1 rounded-full border border-orange-500/20">
+                                            <Lock className="w-3.5 h-3.5" />
                                             <span>Locked</span>
                                         </div>
                                     ) : (
-                                        <div className="flex items-center gap-1 text-sm text-green-600 dark:text-green-400">
-                                            <Unlock className="w-4 h-4" />
+                                        <div className="flex items-center gap-1 text-sm text-emerald-500 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
+                                            <Unlock className="w-3.5 h-3.5" />
                                             <span>Unlocked</span>
                                         </div>
                                     )}
@@ -156,52 +170,49 @@ export default function VendorDiscovery() {
                         <div className="space-y-4">
                             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
                                 <div className="flex-1">
-                                    <h3 className="text-xl font-semibold text-[hsl(var(--foreground))]">
+                                    <h3 className="text-2xl font-bold text-white tracking-tight">
                                         {defaultVendor.business_name || 'Unnamed Kitchen'}
                                     </h3>
-                                    <p className="text-sm text-[hsl(var(--muted-foreground))] mt-1 flex items-center gap-1">
+                                    <p className="text-sm text-zinc-400 mt-1 flex items-center gap-1">
                                         <MapPin className="w-4 h-4 flex-shrink-0" />
                                         <span className="break-words">{defaultVendor.address || 'Address not set'}</span>
                                     </p>
                                 </div>
-                                <Button onClick={() => handleViewMenu(defaultVendor)} className="w-full sm:w-auto">
+                                <Button
+                                    onClick={() => handleViewMenu(defaultVendor)}
+                                    className="w-full sm:w-auto rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg hover:shadow-emerald-500/20 transition-all duration-200 border-0 font-semibold"
+                                >
                                     View Menu
                                 </Button>
                             </div>
 
                             {/* Order Progress Indicator */}
                             {lockStatus && lockStatus.has_default_vendor && (
-                                <div className="mt-4 p-3 bg-[hsl(var(--muted))] rounded-lg">
-                                    <div className="flex items-center justify-between mb-2">
-                                        <span className="text-sm font-medium text-[hsl(var(--foreground))]">
-                                            Monthly Orders
+                                <div className="mt-6 pt-4 border-t border-white/5">
+                                    <div className="flex items-center justify-between mb-3">
+                                        <span className="text-sm font-medium text-zinc-300">
+                                            Monthly Progress
                                         </span>
-                                        <span className={`text-sm font-semibold ${lockStatus.monthly_order_count >= 21
-                                            ? 'text-green-600 dark:text-green-400'
-                                            : lockStatus.monthly_order_count >= 10
-                                                ? 'text-yellow-600 dark:text-yellow-400'
-                                                : 'text-red-600 dark:text-red-400'
-                                            }`}>
-                                            {lockStatus.monthly_order_count} / 21
+                                        <span className="text-sm font-semibold text-emerald-400">
+                                            {lockStatus.monthly_order_count} <span className="text-zinc-600">/</span> 21
                                         </span>
                                     </div>
 
                                     {/* Progress Bar */}
-                                    <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2.5 mb-2 overflow-hidden">
+                                    <div className="w-full bg-zinc-800 rounded-full h-1.5 mb-3 overflow-hidden">
                                         <div
-                                            className={`h-2.5 rounded-full transition-all duration-300 ${lockStatus.monthly_order_count >= 21
-                                                ? 'bg-green-600'
-                                                : lockStatus.monthly_order_count >= 10
-                                                    ? 'bg-yellow-600'
-                                                    : 'bg-red-600'
-                                                }`}
+                                            className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.3)] transition-all duration-500 ease-out"
                                             style={{ width: `${Math.min((lockStatus.monthly_order_count / 21) * 100, 100)}%` }}
                                         />
                                     </div>
 
-                                    {lockStatus.is_locked && (
-                                        <p className="text-xs text-[hsl(var(--muted-foreground))] mt-1">
+                                    {lockStatus.is_locked ? (
+                                        <p className="text-xs text-zinc-400 font-medium">
                                             {lockStatus.orders_remaining} more {lockStatus.orders_remaining === 1 ? 'order' : 'orders'} needed to change vendor
+                                        </p>
+                                    ) : (
+                                        <p className="text-xs text-emerald-400 font-medium">
+                                            Vendor change unlocked
                                         </p>
                                     )}
                                 </div>
@@ -214,8 +225,12 @@ export default function VendorDiscovery() {
             {/* Search Section */}
             <Card>
                 <CardHeader>
-                    <CardTitle>Find Vendors</CardTitle>
-                    <CardDescription>Search for vendors by entering your area pincode</CardDescription>
+                    <div className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-4">
+                        <CardTitle>Find Vendors</CardTitle>
+                        <CardDescription className="!mt-0">
+                            Search for vendors by entering your area pincode
+                        </CardDescription>
+                    </div>
                 </CardHeader>
                 <CardContent>
                     <div className="flex flex-col sm:flex-row gap-2">
@@ -277,12 +292,11 @@ export default function VendorDiscovery() {
                                     </div>
                                 </CardContent>
                                 <CardFooter>
-                                    <div className="flex flex-col sm:flex-row gap-2 w-full">
+                                    <div className="flex items-center gap-3 w-full">
                                         <Button
-                                            variant="outline"
                                             size="sm"
                                             onClick={() => handleViewMenu(vendor)}
-                                            className="flex-1 w-full"
+                                            className="flex-1 rounded-xl bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--primary))]/80 hover:to-[hsl(var(--primary))] text-white shadow-md hover:shadow-lg transition-all duration-200 border-0 font-semibold"
                                         >
                                             View Menu
                                         </Button>
@@ -290,20 +304,20 @@ export default function VendorDiscovery() {
                                             <Button
                                                 variant="ghost"
                                                 size="sm"
-                                                onClick={() => handleSetDefault(vendor.id)}
+                                                onClick={() => confirmSetDefault(vendor)}
                                                 disabled={lockStatus?.is_locked}
                                                 title={lockStatus?.is_locked ? `Complete ${lockStatus.orders_remaining} more orders to change vendor` : 'Set as default vendor'}
-                                                className="w-full sm:w-auto"
+                                                className="shrink-0"
                                             >
                                                 {lockStatus?.is_locked ? (
                                                     <>
-                                                        <Lock className="w-4 h-4 mr-2" />
-                                                        <span className="sm:hidden">Locked</span>
+                                                        <Lock className="w-4 h-4" />
+                                                        <span className="sr-only">Locked</span>
                                                     </>
                                                 ) : (
                                                     <>
-                                                        <Star className="w-4 h-4 mr-2" />
-                                                        <span className="sm:hidden">Set Default</span>
+                                                        <Star className="w-4 h-4" />
+                                                        <span className="sr-only">Set Default</span>
                                                     </>
                                                 )}
                                             </Button>
@@ -340,21 +354,26 @@ export default function VendorDiscovery() {
                             return (
                                 <div
                                     key={item.id}
-                                    className="border border-[hsl(var(--border))] rounded-lg p-4 flex items-center justify-between"
+                                    className="border border-white/10 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between bg-zinc-900 hover:border-[hsl(var(--primary))]/50 transition-all duration-200 gap-4"
                                 >
-                                    <div className="flex-1">
-                                        <h4 className="font-semibold text-[hsl(var(--foreground))]">
-                                            {item.item_name}
-                                        </h4>
-                                        <p className="text-sm text-[hsl(var(--muted-foreground))] mt-1">
+                                    <div className="flex-1 w-full sm:w-auto">
+                                        <div className="flex items-center justify-between sm:block">
+                                            <h4 className="font-semibold text-[hsl(var(--foreground))]">
+                                                {item.item_name}
+                                            </h4>
+                                            <p className="text-lg font-semibold text-[hsl(var(--primary))] sm:hidden">
+                                                ₹{item.price}
+                                            </p>
+                                        </div>
+                                        <p className="text-sm text-[hsl(var(--muted-foreground))] mt-1 line-clamp-2 sm:line-clamp-1">
                                             {item.description || 'No description'}
                                         </p>
-                                        <p className="text-lg font-semibold text-[hsl(var(--primary))] mt-2">
+                                        <p className="hidden sm:block text-lg font-semibold text-[hsl(var(--primary))] mt-2">
                                             ₹{item.price}
                                         </p>
                                     </div>
 
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex items-center justify-end w-full sm:w-auto mt-2 sm:mt-0 gap-2">
                                         {quantity > 0 ? (
                                             <div className="flex items-center gap-2">
                                                 <Button
@@ -375,7 +394,7 @@ export default function VendorDiscovery() {
                                                 </Button>
                                             </div>
                                         ) : (
-                                            <Button size="sm" onClick={() => addItem(item, 1)}>
+                                            <Button size="sm" onClick={() => addItem(item, 1)} className="w-full sm:w-auto">
                                                 <Plus className="w-4 h-4 mr-1" />
                                                 Add
                                             </Button>
@@ -404,6 +423,37 @@ export default function VendorDiscovery() {
                         )}
                     </div>
                 )}
+            </Modal>
+            {/* Confirmation Modal */}
+            <Modal
+                isOpen={showConfirmDefaultModal}
+                onClose={() => setShowConfirmDefaultModal(false)}
+                title="Set Default Vendor?"
+                size="sm"
+            >
+                <div className="flex flex-col gap-4">
+                    <p className="text-[hsl(var(--foreground))]">
+                        Are you sure you want to set <span className="font-semibold">{pendingVendor?.business_name}</span> as your default vendor?
+                    </p>
+                    <p className="text-sm text-[hsl(var(--muted-foreground))]">
+                        This will make it easier to order your daily meals from them. You can change this later after completing 21 orders.
+                    </p>
+                    <div className="flex gap-3 justify-end mt-2">
+                        <Button
+                            variant="outline"
+                            onClick={() => setShowConfirmDefaultModal(false)}
+                            className="flex-1 sm:flex-none"
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            onClick={handleSetDefault}
+                            className="flex-1 sm:flex-none bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))]/90 text-white"
+                        >
+                            Confirm
+                        </Button>
+                    </div>
+                </div>
             </Modal>
         </div>
     );

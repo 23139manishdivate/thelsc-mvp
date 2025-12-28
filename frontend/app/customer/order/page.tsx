@@ -4,11 +4,22 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import { useCart } from '@/contexts/CartContext';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import Button from '@/components/ui/button';
-import Input from '@/components/ui/input';
 import Layout from '@/components/Layout';
-import { ShoppingCart, Trash2 } from 'lucide-react';
+import {
+    ShoppingCart,
+    Trash2,
+    ArrowRight,
+    Sun,
+    Moon,
+    UtensilsCrossed,
+    ChefHat,
+    Wallet,
+    Info
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
 
 export default function OrderPage() {
     const router = useRouter();
@@ -26,7 +37,6 @@ export default function OrderPage() {
             return;
         }
 
-        // Check if all items are from the same vendor
         const vendorId = items[0].menu_item.vendor_id;
         const allSameVendor = items.every(item => item.menu_item.vendor_id === vendorId);
 
@@ -45,12 +55,10 @@ export default function OrderPage() {
                     menu_item_id: item.menu_item.id,
                     quantity: item.quantity,
                 })),
-                // delivery_address is now optional and will use profile address
             });
 
-            // Clear cart and redirect to orders page
             clearCart();
-            alert('Order placed successfully!');
+            // Optional: You could show a specialized success modal here
             router.push('/customer/orders');
         } catch (error: any) {
             console.error('Error placing order:', error.message || 'Unknown error');
@@ -63,21 +71,26 @@ export default function OrderPage() {
     if (items.length === 0) {
         return (
             <Layout>
-                <div className="max-w-2xl mx-auto">
-                    <Card>
-                        <CardContent className="py-12 text-center">
-                            <ShoppingCart className="w-16 h-16 mx-auto mb-4 text-[hsl(var(--muted-foreground))] opacity-50" />
-                            <h3 className="text-xl font-semibold text-[hsl(var(--foreground))] mb-2">
-                                Your cart is empty
-                            </h3>
-                            <p className="text-[hsl(var(--muted-foreground))] mb-6">
-                                Add some items from vendor menus to get started
-                            </p>
-                            <Button onClick={() => router.push('/customer')}>
-                                Browse Vendors
-                            </Button>
-                        </CardContent>
-                    </Card>
+                <div className="min-h-[80vh] flex flex-col items-center justify-center p-4 animate-in fade-in zoom-in duration-500">
+                    <div className="relative mb-8">
+                        <div className="absolute inset-0 bg-emerald-500/20 blur-3xl rounded-full" />
+                        <div className="relative bg-zinc-900 p-8 rounded-3xl border border-white/10 shadow-2xl">
+                            <ShoppingCart className="w-16 h-16 text-emerald-500" />
+                        </div>
+                    </div>
+                    <h1 className="text-3xl md:text-4xl font-bold text-white mb-3 text-center">
+                        Your cart is empty
+                    </h1>
+                    <p className="text-zinc-400 text-lg mb-8 text-center max-w-md">
+                        Looks like you haven't added any delicious meals yet. Explore our vendors to find something amazing!
+                    </p>
+                    <Button
+                        onClick={() => router.push('/customer')}
+                        className="h-12 px-8 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium shadow-lg hover:shadow-emerald-500/25 transition-all text-base group"
+                    >
+                        Browse Vendors
+                        <ArrowRight className="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" />
+                    </Button>
                 </div>
             </Layout>
         );
@@ -85,121 +98,168 @@ export default function OrderPage() {
 
     return (
         <Layout>
-            <div className="max-w-4xl mx-auto">
-                <div className="mb-8">
-                    <h1 className="text-3xl font-bold text-[hsl(var(--foreground))] font-[var(--font-display)]">
-                        Place Order
+            <div className="max-w-6xl mx-auto px-4 py-8 md:py-12 animate-in slide-in-from-bottom-4 duration-500">
+                <header className="mb-8 md:mb-12 text-center md:text-left">
+                    <Badge variant="outline" className="mb-3 text-emerald-500 border-emerald-500/20 bg-emerald-500/5 px-3 py-1 text-xs uppercase tracking-wider rounded-full">
+                        Checkout
+                    </Badge>
+                    <h1 className="text-3xl md:text-4xl font-bold text-white mb-2 tracking-tight">
+                        Complete your Order
                     </h1>
-                    <p className="text-[hsl(var(--muted-foreground))] mt-1">
-                        Review your order and complete the details
+                    <p className="text-zinc-400 text-base md:text-lg max-w-xl mx-auto md:mx-0">
+                        Review your items and select a meal type to finalize your delicious experience.
                     </p>
-                </div>
+                </header>
 
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    {/* Order Items */}
-                    <div className="lg:col-span-2">
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>Order Items</CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <div className="space-y-4">
-                                    {items.map((item) => (
-                                        <div
-                                            key={item.menu_item.id}
-                                            className="flex items-start justify-between pb-4 border-b border-[hsl(var(--border))] last:border-0"
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10">
+                    {/* Left Column: Order Items */}
+                    <div className="lg:col-span-7 space-y-4">
+                        <div className="flex items-center gap-3 text-lg font-semibold text-white mb-2">
+                            <div className="p-1.5 rounded-lg bg-zinc-800/50 border border-white/5">
+                                <UtensilsCrossed className="w-4 h-4 text-emerald-500" />
+                            </div>
+                            <h3>Order Items</h3>
+                            <span className="text-xs font-normal text-zinc-500 ml-auto">
+                                {items.reduce((acc, item) => acc + item.quantity, 0)} items
+                            </span>
+                        </div>
+
+                        <div className="space-y-3">
+                            {items.map((item) => (
+                                <div
+                                    key={item.menu_item.id}
+                                    className="group relative overflow-hidden bg-zinc-900 border border-white/5 rounded-xl p-3 md:p-4 transition-all hover:border-white/10 hover:shadow-lg hover:shadow-emerald-900/10"
+                                >
+                                    <div className="absolute top-0 right-0 p-3 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => removeItem(item.menu_item.id)}
+                                            className="h-7 w-7 p-0 rounded-full bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white transition-colors"
                                         >
-                                            <div className="flex-1">
-                                                <h4 className="font-semibold text-[hsl(var(--foreground))]">
-                                                    {item.menu_item.item_name}
-                                                </h4>
-                                                <p className="text-sm text-[hsl(var(--muted-foreground))]">
-                                                    ₹{item.menu_item.price} × {item.quantity}
-                                                </p>
-                                            </div>
-                                            <div className="flex items-center gap-4">
-                                                <span className="font-semibold text-[hsl(var(--primary))]">
-                                                    ₹{((item.menu_item.price || 0) * item.quantity).toFixed(2)}
-                                                </span>
-                                                <Button
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    onClick={() => removeItem(item.menu_item.id)}
-                                                >
-                                                    <Trash2 className="w-4 h-4 text-[hsl(var(--error))]" />
-                                                </Button>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </div>
-
-                    {/* Order Form */}
-                    <div>
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>Order Details</CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <form onSubmit={handlePlaceOrder} className="space-y-4">
-                                    {/* Meal Type */}
-                                    <div>
-                                        <label className="block text-sm font-medium text-[hsl(var(--foreground))] mb-2">
-                                            Meal Type
-                                        </label>
-                                        <div className="flex gap-2">
-                                            <button
-                                                type="button"
-                                                onClick={() => setMealType('lunch')}
-                                                className={`flex-1 px-4 py-2 rounded-lg border-2 transition-all ${mealType === 'lunch'
-                                                    ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10'
-                                                    : 'border-[hsl(var(--border))]'
-                                                    }`}
-                                            >
-                                                Lunch
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => setMealType('dinner')}
-                                                className={`flex-1 px-4 py-2 rounded-lg border-2 transition-all ${mealType === 'dinner'
-                                                    ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10'
-                                                    : 'border-[hsl(var(--border))]'
-                                                    }`}
-                                            >
-                                                Dinner
-                                            </button>
-                                        </div>
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                        </Button>
                                     </div>
 
-                                    {/* Total */}
-                                    <div className="bg-[hsl(var(--muted))] rounded-lg p-4">
-                                        <div className="flex justify-between items-center">
-                                            <span className="font-medium text-[hsl(var(--foreground))]">
-                                                Total Amount:
-                                            </span>
-                                            <span className="text-2xl font-bold text-[hsl(var(--primary))]">
-                                                ₹{(totalAmount || 0).toFixed(2)}
-                                            </span>
+                                    <div className="flex gap-4 items-center">
+                                        {/* Item Icon Placeholder or Image */}
+                                        <div className="h-16 w-16 shrink-0 rounded-lg bg-zinc-800 flex items-center justify-center border border-white/5">
+                                            <ChefHat className="w-6 h-6 text-zinc-600" />
+                                        </div>
+
+                                        <div className="flex-1 min-w-0 py-1">
+                                            <div className="flex flex-col h-full justify-center">
+                                                <div>
+                                                    <h4 className="text-base font-semibold text-white mb-1 truncate pr-8">
+                                                        {item.menu_item.item_name}
+                                                    </h4>
+                                                    <p className="text-zinc-400 text-xs md:text-sm">
+                                                        Quantity: <span className="text-emerald-400 font-medium">{item.quantity}</span>
+                                                    </p>
+                                                </div>
+                                                <div className="mt-1.5">
+                                                    <span className="text-lg font-bold text-white tracking-tight">
+                                                        ₹{((item.menu_item.price || 0) * item.quantity).toFixed(2)}
+                                                    </span>
+                                                    <span className="text-xs text-zinc-500 ml-2">
+                                                        (₹{item.menu_item.price} each)
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Right Column: Order Summary & Form */}
+                    <div className="lg:col-span-5">
+                        <div className="sticky top-24">
+                            <form onSubmit={handlePlaceOrder} className="space-y-5">
+                                {/* Meal Type Selection */}
+                                <div className="space-y-3">
+                                    <div className="flex items-center gap-2 text-base font-semibold text-white">
+                                        <Info className="w-4 h-4 text-emerald-500" />
+                                        <h3>Select Meal Type</h3>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <button
+                                            type="button"
+                                            onClick={() => setMealType('lunch')}
+                                            className={cn(
+                                                "relative flex flex-col items-center justify-center p-3 rounded-xl border transition-all duration-200 outline-none focus:ring-2 focus:ring-emerald-500/50",
+                                                mealType === 'lunch'
+                                                    ? "bg-emerald-500/10 border-emerald-500 shadow-md shadow-emerald-500/10"
+                                                    : "bg-zinc-900 border-zinc-800 hover:border-zinc-700 hover:bg-zinc-800"
+                                            )}
+                                        >
+                                            <Sun className={cn("w-6 h-6 mb-2", mealType === 'lunch' ? "text-emerald-400" : "text-zinc-500")} />
+                                            <span className={cn("font-medium text-sm", mealType === 'lunch' ? "text-emerald-400" : "text-zinc-400")}>Lunch</span>
+                                            {mealType === 'lunch' && (
+                                                <div className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]" />
+                                            )}
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setMealType('dinner')}
+                                            className={cn(
+                                                "relative flex flex-col items-center justify-center p-3 rounded-xl border transition-all duration-200 outline-none focus:ring-2 focus:ring-emerald-500/50",
+                                                mealType === 'dinner'
+                                                    ? "bg-indigo-500/10 border-indigo-500 shadow-md shadow-indigo-500/10"
+                                                    : "bg-zinc-900 border-zinc-800 hover:border-zinc-700 hover:bg-zinc-800"
+                                            )}
+                                        >
+                                            <Moon className={cn("w-6 h-6 mb-2", mealType === 'dinner' ? "text-indigo-400" : "text-zinc-500")} />
+                                            <span className={cn("font-medium text-sm", mealType === 'dinner' ? "text-indigo-400" : "text-zinc-400")}>Dinner</span>
+                                            {mealType === 'dinner' && (
+                                                <div className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-indigo-500 shadow-[0_0_6px_rgba(99,102,241,0.8)]" />
+                                            )}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* Order Summary Card */}
+                                <div className="bg-zinc-900 border border-white/10 rounded-2xl p-5 space-y-5 shadow-xl">
+                                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                                        <Wallet className="w-4 h-4 text-emerald-500" />
+                                        Summary
+                                    </h3>
+
+                                    <div className="space-y-2">
+                                        <div className="flex justify-between text-zinc-400 text-sm">
+                                            <span>Subtotal</span>
+                                            <span>₹{(totalAmount || 0).toFixed(2)}</span>
+                                        </div>
+                                        <div className="pt-3 mt-3 border-t border-white/10 flex justify-between items-end">
+                                            <div>
+                                                <span className="text-xs text-zinc-500 block mb-0.5">Total Amount</span>
+                                                <div className="text-2xl font-bold text-white tracking-tight">
+                                                    ₹{(totalAmount || 0).toFixed(2)}
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
 
                                     {error && (
-                                        <p className="text-sm text-[hsl(var(--error))]">{error}</p>
+                                        <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-3 text-red-400 text-xs text-center">
+                                            {error}
+                                        </div>
                                     )}
 
                                     <Button
                                         type="submit"
-                                        className="w-full"
+                                        className="w-full h-12 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold text-base shadow-lg hover:shadow-emerald-500/20 transition-all active:scale-[0.98]"
                                         isLoading={isPlacingOrder}
                                         disabled={isPlacingOrder}
                                     >
                                         Place Order
                                     </Button>
-                                </form>
-                            </CardContent>
-                        </Card>
+                                </div>
+                            </form>
+                        </div>
                     </div>
                 </div>
             </div>

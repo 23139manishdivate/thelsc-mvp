@@ -331,12 +331,12 @@ const BentoGridItem = ({
     return (
         <motion.div
             className={cn(
-                "row-span-1 rounded-xl group/bento hover:shadow-xl transition duration-200 shadow-input dark:shadow-none p-4 bg-card border border-border justify-between flex flex-col space-y-4",
+                "row-span-1 rounded-3xl group/bento hover:shadow-xl transition duration-200 shadow-input dark:shadow-none p-6 bg-card justify-between flex flex-col space-y-4",
                 className
             )}
             whileHover={{ y: -5 }}
         >
-            <div className="flex flex-1 w-full h-full min-h-[8rem] rounded-xl bg-gradient-to-br from-neutral-100 to-white dark:from-neutral-900 dark:to-neutral-800 overflow-hidden border border-border/50">
+            <div className="flex flex-1 w-full h-full min-h-[8rem] rounded-2xl bg-gradient-to-br from-neutral-100 to-white dark:from-neutral-900 dark:to-neutral-800 overflow-hidden border border-border/50">
                 {header}
             </div>
             <div className="group-hover/bento:translate-x-2 transition duration-200">
@@ -418,13 +418,13 @@ export function BentoGrid() {
     ];
 
     return (
-        <section className="py-20 bg-muted/50">
+        <section className="py-20 bg-gradient-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))]">
             <div className="container mx-auto px-4">
                 <div className="text-center mb-12">
-                    <h2 className="text-3xl md:text-4xl font-bold text-foreground font-display mb-4">
+                    <h2 className="h2 text-foreground mb-4">
                         Everything You Need
                     </h2>
-                    <p className="text-muted-foreground max-w-2xl mx-auto">
+                    <p className="body text-muted-foreground tracking-wide-ui max-w-2xl mx-auto">
                         Powerful features designed for both customers seeking delicious meals and vendors managing their culinary business.
                     </p>
                 </div>
