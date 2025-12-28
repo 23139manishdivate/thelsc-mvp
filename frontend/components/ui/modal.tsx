@@ -42,11 +42,11 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, 
             />
 
             {/* Modal */}
-            <div className={`relative w-full ${sizeStyles[size]} max-h-[95vh] flex flex-col bg-white dark:bg-[hsl(var(--muted))] rounded-lg sm:rounded-xl shadow-2xl animate-scale-in overflow-hidden`}>
+            <div className={`relative w-full ${sizeStyles[size]} max-h-[95vh] flex flex-col bg-gradient-to-b from-white/95 to-gray-50/95 dark:from-zinc-900/95 dark:to-black/95 backdrop-blur-xl border border-black/5 dark:border-white/10 rounded-3xl shadow-2xl animate-scale-in overflow-hidden`}>
                 {/* Header */}
                 {title && (
                     <div className="flex items-center justify-between p-4 sm:p-6 border-b border-[hsl(var(--border))] flex-shrink-0">
-                        <h2 className="text-lg sm:text-xl font-semibold text-[hsl(var(--foreground))] font-[var(--font-display)] pr-2">
+                        <h2 className="h3 text-lg sm:text-xl text-[hsl(var(--foreground))] pr-2">
                             {title}
                         </h2>
                         <button

@@ -36,13 +36,13 @@ const Tabs: React.FC<TabsProps> = ({ tabs, defaultTab, onChange, children }) => 
         <div className="w-full">
             {/* Tab Headers */}
             <div className="border-b border-[hsl(var(--border))]">
-                <div className="flex items-center gap-8 overflow-x-auto pb-2 w-full no-scrollbar">
+                <div className="flex items-center gap-4 md:gap-8 overflow-x-auto pb-2 w-full smart-scroll">
                     {tabs.map((tab) => (
                         <button
                             key={tab.id}
                             onClick={() => handleTabClick(tab.id)}
                             className={`
-                flex items-center gap-2 px-1 py-4 font-medium text-sm transition-colors relative
+                flex items-center gap-2 px-1 py-4 font-medium text-sm transition-colors relative whitespace-nowrap flex-shrink-0
                 ${activeTab === tab.id
                                     ? 'text-[hsl(var(--primary))]'
                                     : 'text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]'
