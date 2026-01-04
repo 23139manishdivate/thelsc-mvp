@@ -256,10 +256,71 @@ class NotificationPreference(Base):
     # }
 
 
+class ScheduledNotification(Base):
+    """
+    Vendor-scheduled notifications for announcements and campaigns.
+    
+    Features:
+    - Schedule future notifications
+    - A/B testing with variants
+    - Target specific customer segments
+    - Track delivery and engagement
+    """
+    __tablename__ = "scheduled_notifications"
+    
+    id = Column(UUIDType, primary_key=True, default=uuid_default)
+    vendor_id = Column(UUIDType, ForeignKey("vendors.id"), nullable=False, index=True)
+    
+    # Content
+    title = Column(String, nullable=False)
+    message = Column(Text, nullable=False)
+    image_url = Column(Text, nullable=True)  # Rich media image
+    action_url = Column(Text, nullable=True)  # Deep link on click
+    
+    # A/B Testing
+    variant_name = Column(String(50), nullable=True)  # 'A', 'B', 'control'
+    ab_test_group_id = Column(UUIDType, nullable=True)  # Groups related variants
+    
+    # Scheduling
+    scheduled_at = Column(DateTime, nullable=False, index=True)
+    status = Column(Enum('pending', 'sending', 'sent', 'cancelled', 'failed', 
+                         name='scheduled_notification_status', 
+                         create_constraint=True, native_enum=False), 
+                   default='pending')
+    
+    # Targeting
+    target_audience = Column(Enum('all_customers', 'active_customers', 'new_customers', 
+                                   'inactive_customers', 'specific_customers',
+                                   name='notification_target_audience',
+                                   create_constraint=True, native_enum=False),
+                            default='all_customers')
+    target_customer_ids = Column(JSON, nullable=True)  # For specific_customers
+    
+    # Delivery tracking
+    sent_count = Column(Integer, default=0)
+    delivered_count = Column(Integer, default=0)
+    clicked_count = Column(Integer, default=0)
+    dismissed_count = Column(Integer, default=0)
+    
+    # Metadata
+    created_at = Column(DateTime, default=get_ist_now)
+    sent_at = Column(DateTime, nullable=True)
+    created_by = Column(UUIDType, ForeignKey("users.id"), nullable=False)
+    
+    # Relationships
+    vendor = relationship("Vendor", backref="scheduled_notifications")
+    creator = relationship("User", foreign_keys=[created_by])
+    
+    __table_args__ = (
+        Index('ix_scheduled_notifications_vendor_status', 'vendor_id', 'status'),
+        Index('ix_scheduled_notifications_scheduled_at', 'scheduled_at', 'status'),
+    )
+
 class PushSubscription(Base):
     """Stores web push notification subscriptions for users.
     
     Each user can have multiple subscriptions (multiple devices/browsers).
+    Supports both VAPID (web push) and FCM (Firebase) tokens.
     """
     __tablename__ = "push_subscriptions"
 
@@ -268,6 +329,8 @@ class PushSubscription(Base):
     endpoint = Column(Text, nullable=False)
     p256dh_key = Column(Text, nullable=False)
     auth_key = Column(Text, nullable=False)
+    fcm_token = Column(Text, nullable=True)  # Firebase Cloud Messaging token
+    device_type = Column(String(20), nullable=True)  # 'android', 'ios', 'web', 'desktop'
     user_agent = Column(Text, nullable=True)  # For debugging
     created_at = Column(DateTime, default=get_ist_now)
     last_used_at = Column(DateTime, nullable=True)
