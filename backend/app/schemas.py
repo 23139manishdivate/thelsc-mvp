@@ -482,9 +482,11 @@ class PushSubscriptionKeys(BaseModel):
 
 
 class PushSubscriptionCreate(BaseModel):
-    """Create a push subscription."""
+    """Create a push subscription with optional FCM token for hybrid delivery."""
     endpoint: str
     keys: PushSubscriptionKeys
+    fcm_token: Optional[str] = None  # Firebase Cloud Messaging token
+    device_type: Optional[str] = None  # 'web', 'android', 'ios', 'desktop'
 
 
 class PushSubscriptionResponse(BaseModel):

@@ -59,11 +59,14 @@ const getApiUrl = (): string => {
 // Export for debugging - but don't use directly for requests
 export const API_URL = getApiUrl();
 
-// Create axios instance WITHOUT baseURL - we'll set it dynamically
+// Create axios instance WITH optimized settings for performance
 const apiClient: AxiosInstance = axios.create({
     headers: {
         'Content-Type': 'application/json',
+        'Connection': 'keep-alive',
     },
+    timeout: 15000, // 15 second timeout for all requests
+    // Enable HTTP keepalive for connection reuse
 });
 
 /**
@@ -404,7 +407,7 @@ export const api = {
             return response.data;
         },
 
-        subscribe: async (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }): Promise<void> => {
+        subscribe: async (subscription: { endpoint: string; keys: { p256dh: string; auth: string }; fcm_token?: string; device_type?: string }): Promise<void> => {
             await apiClient.post('/push/subscribe', subscription);
         },
 
@@ -414,6 +417,10 @@ export const api = {
 
         unsubscribeEndpoint: async (endpoint: string): Promise<void> => {
             await apiClient.delete(`/push/unsubscribe/${encodeURIComponent(endpoint)}`);
+        },
+
+        updateFCMToken: async (endpoint: string, fcmToken: string): Promise<void> => {
+            await apiClient.patch('/push/update-fcm-token', { endpoint, fcm_token: fcmToken });
         },
     },
 

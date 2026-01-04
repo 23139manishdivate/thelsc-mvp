@@ -4,8 +4,30 @@ import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import Layout from '@/components/Layout';
-import VendorDiscovery from './components/VendorDiscovery';
+import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
+import { NotificationPermissionPrompt } from '@/components/NotificationPermissionPrompt';
+
+// Loading skeleton for vendor discovery
+function VendorDiscoverySkeleton() {
+    return (
+        <div className="animate-pulse space-y-4">
+            <div className="h-10 bg-[hsl(var(--muted))] rounded w-1/3" />
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {[1, 2, 3].map((i) => (
+                    <div key={i} className="h-48 bg-[hsl(var(--muted))] rounded-lg" />
+                ))}
+            </div>
+        </div>
+    );
+}
+
+// Dynamic import for VendorDiscovery - reduces initial bundle size
+const VendorDiscovery = dynamic(
+    () => import('./components/VendorDiscovery'),
+    { loading: () => <VendorDiscoverySkeleton />, ssr: false }
+);
+
 
 export default function CustomerDashboard() {
     const t = useTranslations();
@@ -65,6 +87,9 @@ export default function CustomerDashboard() {
 
                 <VendorDiscovery />
             </div>
+
+            {/* Notification permission prompt - shows after 30s */}
+            <NotificationPermissionPrompt timing="immediate" />
         </Layout>
     );
 }

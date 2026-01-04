@@ -2,11 +2,18 @@ services:
   - type: web
     name: thelsc-backend
     runtime: python
+    # NOTE: Render available regions: oregon, ohio, frankfurt, singapore, virginia
+    # Supabase is in Tokyo - Singapore is closest available option (~5000km)
+    # Consider migrating Supabase to a closer region for better latency
     region: singapore
     plan: free
-    buildCommand: cd backend && pip install --upgrade pip && pip install -r requirements.txt
-    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /health
+    # Optimized build command for faster builds
+    # --prefer-binary uses pre-compiled wheels when available
+    # --no-cache-dir prevents caching issues
+    buildCommand: cd backend && pip install --upgrade pip && pip install --no-cache-dir --prefer-binary -r requirements.txt
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /ping
+    autoDeploy: true
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9

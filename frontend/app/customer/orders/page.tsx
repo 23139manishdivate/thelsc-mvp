@@ -190,7 +190,7 @@ export default function OrdersPage() {
     }, [isSynced]);
 
     useEffect(() => {
-        // Polling for live updates
+        // Polling for live updates - 10 second interval for quick feedback during development
         const timer = setInterval(() => {
             if (isSynced && document.visibilityState === 'visible') {
                 loadOrders(true);

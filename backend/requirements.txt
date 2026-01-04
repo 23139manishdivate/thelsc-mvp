@@ -1,13 +1,45 @@
-fastapi
-uvicorn
-sqlalchemy
-asyncpg
-pydantic
-python-dotenv
-greenlet
-pyjwt[crypto]
-aiosqlite
-passlib[bcrypt]
-resend
-pywebpush
-httpx
+# Pinned dependencies for faster, reproducible builds
+# Last updated: 2024-12-30
+
+# Core framework
+fastapi==0.128.0
+uvicorn==0.40.0
+starlette==0.50.0
+
+# Database
+sqlalchemy==2.0.45
+asyncpg==0.31.0
+aiosqlite==0.22.1
+greenlet==3.3.0
+
+# Data validation
+pydantic==2.12.5
+pydantic-core==2.41.5
+
+# Environment
+python-dotenv==1.2.1
+
+# Authentication
+pyjwt[crypto]==2.10.1
+passlib[bcrypt]==1.7.4
+cryptography==46.0.3
+bcrypt==5.0.0
+
+# Email
+resend==2.19.0
+
+# Push notifications
+pywebpush==2.1.2
+py-vapid==1.9.2
+
+# HTTP client
+httpx==0.28.1
+
+# Additional dependencies (auto-installed)
+anyio==4.12.0
+typing-extensions==4.15.0
+annotated-types==0.7.0
+redis>=5.0.0
+
+# Firebase Cloud Messaging (optional - for higher Android push delivery)
+google-auth>=2.22.0

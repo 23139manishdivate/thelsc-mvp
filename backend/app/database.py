@@ -80,11 +80,13 @@ connect_args = {}
 engine_kwargs = {}
 
 if "sqlite" in DATABASE_URL:
-    # SQLite-specific configuration
+    # SQLite-specific configuration for FAST local development
     connect_args = {"check_same_thread": False}
     engine_kwargs = {
-        "echo": IS_DEVELOPMENT,  # Only log SQL in development
+        # CRITICAL: echo=False for performance - SQL logging is EXTREMELY slow
+        "echo": False,
     }
+    logger.info("SQLite configured for fast local development (echo disabled)")
 elif "postgresql" in DATABASE_URL:
     # PostgreSQL with pgbouncer - disable prepared statements
     # This is CRITICAL for pgbouncer compatibility
@@ -99,7 +101,8 @@ elif "postgresql" in DATABASE_URL:
     
     # Production-optimized engine settings for PostgreSQL
     engine_kwargs = {
-        "echo": IS_DEVELOPMENT,  # Only log SQL in development (HUGE performance gain)
+        # CRITICAL: echo=False for performance - SQL logging is EXTREMELY slow
+        "echo": False,
         "pool_pre_ping": True,  # Check connection health before use
         "pool_size": 5,  # Base number of connections to maintain
         "max_overflow": 10,  # Allow up to 15 total connections (5 + 10)

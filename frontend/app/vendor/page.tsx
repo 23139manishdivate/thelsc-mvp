@@ -5,13 +5,45 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import Tabs from '@/components/ui/custom-tabs';
 import { ChefHat, ClipboardList, DollarSign, Users } from 'lucide-react';
-import KitchenProfile from './components/KitchenProfile';
-import OrderList from './components/OrderList';
-import Analytics from './components/Analytics';
-import Billing from './components/Billing';
-import CustomerDirectory from './components/CustomerDirectory';
+import dynamic from 'next/dynamic';
 import Layout from '@/components/Layout';
 import { useTranslations } from 'next-intl';
+import { NotificationPermissionPrompt } from '@/components/NotificationPermissionPrompt';
+
+// Loading skeleton for tab content
+function TabSkeleton() {
+    return (
+        <div className="animate-pulse space-y-4">
+            <div className="h-8 bg-[hsl(var(--muted))] rounded w-1/4" />
+            <div className="h-32 bg-[hsl(var(--muted))] rounded" />
+            <div className="h-32 bg-[hsl(var(--muted))] rounded" />
+        </div>
+    );
+}
+
+// Dynamic imports - CRITICAL for performance optimization
+// Each tab component is loaded only when that tab is active
+// This dramatically reduces initial bundle size
+const KitchenProfile = dynamic(
+    () => import('./components/KitchenProfile'),
+    { loading: () => <TabSkeleton />, ssr: false }
+);
+
+const OrderList = dynamic(
+    () => import('./components/OrderList'),
+    { loading: () => <TabSkeleton />, ssr: false }
+);
+
+const Analytics = dynamic(
+    () => import('./components/Analytics'),
+    { loading: () => <TabSkeleton />, ssr: false }
+);
+
+const CustomerDirectory = dynamic(
+    () => import('./components/CustomerDirectory'),
+    { loading: () => <TabSkeleton />, ssr: false }
+);
+
 
 export default function VendorDashboard() {
     const t = useTranslations();
@@ -124,6 +156,10 @@ export default function VendorDashboard() {
                     )}
                 </Tabs>
             </div>
+
+            {/* Notification permission prompt - shows immediately for vendors */}
+            <NotificationPermissionPrompt timing="immediate" />
         </Layout>
     );
 }
+
