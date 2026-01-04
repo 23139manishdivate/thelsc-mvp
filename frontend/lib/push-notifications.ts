@@ -1,6 +1,7 @@
 /**
  * Push Notification Utilities
  * Handles requesting notification permission and subscribing to push notifications
+ * Supports both VAPID (web push) and FCM (Firebase) for hybrid delivery
  */
 
 export interface PushSubscriptionData {
@@ -9,6 +10,8 @@ export interface PushSubscriptionData {
     p256dh: string;
     auth: string;
   };
+  fcm_token?: string;  // Optional FCM token for Firebase delivery
+  device_type?: string; // 'web', 'android', 'ios', 'desktop'
 }
 
 /**
@@ -150,6 +153,7 @@ export async function unsubscribeFromPushNotifications(
 
 /**
  * Send push subscription to backend
+ * Includes both VAPID subscription and FCM token for hybrid delivery
  * @param subscription - Push subscription object
  * @returns Promise resolving to true if sent successfully, false otherwise
  */
@@ -159,20 +163,90 @@ export async function sendSubscriptionToBackend(
   try {
     const { api } = await import('./api');
 
+    // Build subscription data with VAPID keys
     const subscriptionData: PushSubscriptionData = {
       endpoint: subscription.endpoint,
       keys: {
         p256dh: arrayBufferToBase64(subscription.getKey('p256dh')!),
         auth: arrayBufferToBase64(subscription.getKey('auth')!),
       },
+      device_type: detectDeviceType(),
     };
 
+    // Send VAPID subscription immediately (don't wait for FCM)
     await api.push.subscribe(subscriptionData);
+
+    // Try to get FCM token in background (non-blocking)
+    // This will update the subscription later if successful
+    tryGetFCMTokenInBackground(subscription.endpoint);
+
     return true;
   } catch (error) {
     console.error('[Push] Error sending subscription to backend:', error);
     return false;
   }
+}
+
+/**
+ * Try to get FCM token in background without blocking
+ * Updates the subscription separately if successful
+ */
+async function tryGetFCMTokenInBackground(endpoint: string): Promise<void> {
+  // FCM is optional and only for production - skip in development
+  if (process.env.NODE_ENV === 'development') {
+    console.debug('[Push] FCM skipped in development - VAPID is active');
+    return;
+  }
+
+  // Don't block - just try in the background
+  setTimeout(async () => {
+    try {
+      const { getFCMToken, isFirebaseConfigured } = await import('./firebase');
+
+      if (!isFirebaseConfigured()) {
+        return;
+      }
+
+      const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+      if (!vapidKey) {
+        return;
+      }
+
+      const fcmToken = await getFCMToken(vapidKey);
+      if (fcmToken) {
+        console.debug('[Push] FCM token obtained in background');
+
+        // Update subscription with FCM token
+        try {
+          const { api } = await import('./api');
+          await api.push.updateFCMToken(endpoint, fcmToken);
+          console.debug('[Push] FCM token updated on backend');
+        } catch {
+          // Silently fail - FCM is optional
+        }
+      }
+    } catch {
+      // FCM is completely optional, silently fail
+    }
+  }, 2000); // Wait 2 seconds before trying FCM
+}
+
+
+/**
+ * Detect the device type for analytics
+ */
+function detectDeviceType(): string {
+  if (typeof window === 'undefined') return 'unknown';
+
+  const ua = navigator.userAgent.toLowerCase();
+
+  if (/android/.test(ua)) return 'android';
+  if (/iphone|ipad|ipod/.test(ua)) return 'ios';
+  if (/windows phone/.test(ua)) return 'windows_phone';
+  if (/mobile/.test(ua)) return 'mobile';
+  if (/tablet/.test(ua)) return 'tablet';
+
+  return 'desktop';
 }
 
 /**
