@@ -116,6 +116,14 @@ export default function RootLayout({
       afterSignOutUrl="/"
     >
       <html lang="en" suppressHydrationWarning>
+        <head>
+          {/* Preconnect to backend API for faster initial requests */}
+          <link rel="preconnect" href={process.env.NEXT_PUBLIC_API_URL || "https://thelsc-backend.onrender.com"} />
+          <link rel="dns-prefetch" href={process.env.NEXT_PUBLIC_API_URL || "https://thelsc-backend.onrender.com"} />
+          {/* Preconnect to Clerk for faster authentication */}
+          <link rel="preconnect" href="https://clerk.com" />
+          <link rel="dns-prefetch" href="https://clerk.com" />
+        </head>
         <body className={`${manrope.variable} ${spaceGrotesk.variable} ${GeistMono.variable} antialiased font-sans`} suppressHydrationWarning>
           <Providers>
             <main id="main-scroll-container" className="h-[100dvh] w-full overflow-y-auto overflow-x-hidden">
