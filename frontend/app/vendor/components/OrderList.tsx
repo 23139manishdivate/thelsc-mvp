@@ -63,9 +63,10 @@ export default function OrderList() {
     useEffect(() => {
         loadOrders();
 
+        // Poll every 10 seconds for quick updates during development
         const timer = setInterval(() => {
             if (document.visibilityState === 'visible') {
-                loadOrders(); // Or create a silent version if you don't want loading spinners
+                loadOrders(true); // Silent refresh to avoid UI flicker
             }
         }, 10000);
 
@@ -754,7 +755,7 @@ export default function OrderList() {
                                                         </span>
                                                     )}
                                                     {order.status === 'pending' && (
-                                                        <div className="flex items-center gap-3">
+                                                        <div className="flex items-center gap-2">
                                                             <Button
                                                                 size="sm"
                                                                 onClick={() => handleStatusUpdate(order.id, 'accepted')}
@@ -762,23 +763,32 @@ export default function OrderList() {
                                                             >
                                                                 Accept
                                                             </Button>
-                                                            <button
+                                                            <Button
+                                                                size="sm"
                                                                 onClick={() => handleCancelClick(order)}
-                                                                className="p-2 rounded-full text-zinc-600 hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                                                                title="Cancel Order"
+                                                                variant="destructive"
+                                                                className="h-8 px-4 rounded-full bg-red-600 hover:bg-red-500 text-white text-xs font-semibold shadow-lg shadow-red-500/20 tracking-wide"
                                                             >
-                                                                <XCircle className="w-5 h-5" />
-                                                            </button>
+                                                                Cancel
+                                                            </Button>
                                                         </div>
                                                     )}
                                                     {order.status === 'accepted' && (
-                                                        <div className="flex items-center gap-3">
+                                                        <div className="flex items-center gap-2">
                                                             <Button
                                                                 size="sm"
                                                                 onClick={() => handleStatusUpdate(order.id, 'delivered')}
                                                                 className="h-8 px-4 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-lg shadow-emerald-500/20 tracking-wide"
                                                             >
                                                                 Deliver
+                                                            </Button>
+                                                            <Button
+                                                                size="sm"
+                                                                onClick={() => handleCancelClick(order)}
+                                                                variant="destructive"
+                                                                className="h-8 px-4 rounded-full bg-red-600 hover:bg-red-500 text-white text-xs font-semibold shadow-lg shadow-red-500/20 tracking-wide"
+                                                            >
+                                                                Cancel
                                                             </Button>
                                                         </div>
                                                     )}

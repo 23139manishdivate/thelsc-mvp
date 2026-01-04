@@ -9,9 +9,11 @@ interface ModalProps {
     title?: string;
     children: ReactNode;
     size?: 'sm' | 'md' | 'lg' | 'xl';
+    /** Whether clicking the backdrop closes the modal. Defaults to true. Set to false for critical modals. */
+    closeOnBackdrop?: boolean;
 }
 
-export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, size = 'md' }) => {
+export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, size = 'md', closeOnBackdrop = true }) => {
     useEffect(() => {
         if (isOpen) {
             document.body.style.overflow = 'hidden';
@@ -33,12 +35,18 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, 
         xl: 'max-w-4xl',
     };
 
+    const handleBackdropClick = () => {
+        if (closeOnBackdrop) {
+            onClose();
+        }
+    };
+
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 animate-fade-in">
             {/* Backdrop */}
             <div
                 className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-                onClick={onClose}
+                onClick={handleBackdropClick}
             />
 
             {/* Modal */}

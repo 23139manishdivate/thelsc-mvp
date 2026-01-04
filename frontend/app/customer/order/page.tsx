@@ -7,6 +7,7 @@ import { useCart } from '@/contexts/CartContext';
 import { Card } from '@/components/ui/card';
 import Button from '@/components/ui/button';
 import Layout from '@/components/Layout';
+import { Modal } from '@/components/ui/modal';
 import {
     ShoppingCart,
     Trash2,
@@ -16,7 +17,8 @@ import {
     UtensilsCrossed,
     ChefHat,
     Wallet,
-    Info
+    Info,
+    CheckCircle2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
@@ -27,6 +29,16 @@ export default function OrderPage() {
     const [mealType, setMealType] = useState<'lunch' | 'dinner'>('lunch');
     const [isPlacingOrder, setIsPlacingOrder] = useState(false);
     const [error, setError] = useState('');
+    const [showSuccessModal, setShowSuccessModal] = useState(false);
+    // Track if order was placed to prevent showing empty cart UI after success
+    const [hasPlacedOrder, setHasPlacedOrder] = useState(false);
+
+    // Handle redirect after success modal is closed
+    const handleSuccessModalClose = () => {
+        setShowSuccessModal(false);
+        // Navigate to orders page with active tab
+        router.push('/customer/orders');
+    };
 
     const handlePlaceOrder = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -57,9 +69,12 @@ export default function OrderPage() {
                 })),
             });
 
+            // Mark order as placed FIRST to prevent empty cart UI from showing
+            setHasPlacedOrder(true);
+            // Show success modal 
+            setShowSuccessModal(true);
+            // Clear cart AFTER setting states to ensure modal renders
             clearCart();
-            // Optional: You could show a specialized success modal here
-            router.push('/customer/orders');
         } catch (error: any) {
             console.error('Error placing order:', error.message || 'Unknown error');
             console.error('Full error response:', error.response?.data);
@@ -72,7 +87,40 @@ export default function OrderPage() {
         }
     };
 
-    if (items.length === 0) {
+    // Success Modal Component - closeOnBackdrop=false ensures user must click the button
+    const SuccessModal = () => (
+        <Modal isOpen={showSuccessModal} onClose={handleSuccessModalClose} size="sm" closeOnBackdrop={false}>
+            <div className="flex flex-col items-center text-center py-4">
+                <div className="relative mb-6">
+                    <div className="absolute inset-0 bg-emerald-500/20 blur-2xl rounded-full" />
+                    <div className="relative bg-gradient-to-br from-emerald-500 to-emerald-600 p-5 rounded-full shadow-lg shadow-emerald-500/30">
+                        <CheckCircle2 className="w-12 h-12 text-white" />
+                    </div>
+                </div>
+
+                <h3 className="text-2xl font-bold text-white mb-2">
+                    Order Placed Successfully!
+                </h3>
+                <p className="text-zinc-400 mb-6 max-w-xs">
+                    Your {mealType} order has been placed. You can track its status in your orders.
+                </p>
+
+                <div className="w-full space-y-3">
+                    <Button
+                        onClick={handleSuccessModalClose}
+                        className="w-full h-12 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold text-base shadow-lg hover:shadow-emerald-500/20 transition-all"
+                    >
+                        View Active Orders
+                        <ArrowRight className="w-4 h-4 ml-2" />
+                    </Button>
+                </div>
+            </div>
+        </Modal>
+    );
+
+    // Show empty cart UI only if cart is empty AND we haven't just placed an order
+    // If order was placed, the success modal handles navigation
+    if (items.length === 0 && !hasPlacedOrder) {
         return (
             <Layout>
                 <div className="min-h-[80vh] flex flex-col items-center justify-center p-4 animate-in fade-in zoom-in duration-500">
@@ -100,6 +148,17 @@ export default function OrderPage() {
         );
     }
 
+    // Show only success modal after order placement (cart is empty but order was just placed)
+    if (hasPlacedOrder) {
+        return (
+            <Layout>
+                <div className="min-h-[80vh] flex flex-col items-center justify-center p-4">
+                    {/* Success Modal */}
+                    <SuccessModal />
+                </div>
+            </Layout>
+        );
+    }
     return (
         <Layout>
             <div className="max-w-6xl mx-auto px-4 py-8 md:py-12 animate-in slide-in-from-bottom-4 duration-500">
@@ -267,6 +326,9 @@ export default function OrderPage() {
                     </div>
                 </div>
             </div>
+
+            {/* Success Modal */}
+            <SuccessModal />
         </Layout>
     );
 }
