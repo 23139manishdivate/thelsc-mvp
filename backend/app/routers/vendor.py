@@ -1182,3 +1182,51 @@ async def reset_availability(
     await db.commit()
     
     return {"message": f"Availability reset for {date_str}. You are now available for both meals."}
+
+
+@router.get("/notification-stats")
+async def get_notification_stats(
+    vendor: Vendor = Depends(get_current_vendor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Get notification statistics for vendor's customers.
+    
+    Shows how many customers have push notifications enabled.
+    """
+    from ..models import PushSubscription
+    
+    # Get all customers who have this vendor as default
+    customer_result = await db.execute(
+        select(CustomerProfile)
+        .where(CustomerProfile.default_vendor_id == vendor.id)
+        .options(selectinload(CustomerProfile.user))
+    )
+    customers = customer_result.scalars().all()
+    
+    total_customers = len(customers)
+    customer_ids = [c.user_id for c in customers if c.user]
+    
+    if not customer_ids:
+        return {
+            "total_customers": 0,
+            "notifications_enabled": 0,
+            "notifications_disabled": 0,
+            "enable_rate": 0
+        }
+    
+    # Count customers with push subscriptions
+    subscription_result = await db.execute(
+        select(func.count(func.distinct(PushSubscription.user_id)))
+        .where(PushSubscription.user_id.in_(customer_ids))
+    )
+    customers_with_notifications = subscription_result.scalar() or 0
+    
+    notifications_disabled = total_customers - customers_with_notifications
+    enable_rate = round((customers_with_notifications / total_customers * 100), 1) if total_customers > 0 else 0
+    
+    return {
+        "total_customers": total_customers,
+        "notifications_enabled": customers_with_notifications,
+        "notifications_disabled": notifications_disabled,
+        "enable_rate": enable_rate
+    }

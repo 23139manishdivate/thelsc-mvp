@@ -1,18 +1,18 @@
-"""
-Centralized Notification Service
+"""Centralized Notification Service
 
 All notification creation flows through this service to ensure consistency,
-proper preference checking, and future push notification support.
+proper preference checking, real-time delivery, and push notification support.
 """
 
 from typing import Optional, List, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from datetime import datetime
+from sqlalchemy import select, delete, and_, func
+from datetime import datetime, timedelta
 import json
 import os
 import asyncio
 import logging
+import hashlib
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +26,7 @@ from ..models import (
     CRITICAL_NOTIFICATION_TYPES
 )
 from ..utils.timezone import get_ist_now
+from ..routers.realtime import broadcast_to_user
 
 # VAPID Configuration
 # Handle escaped newlines in private key from .env file
@@ -82,6 +83,11 @@ class NotificationService:
             if not should_send:
                 return None
         
+        # Duplicate prevention: Check if similar notification exists in last 5 minutes
+        if await self._is_duplicate_notification(user_id, notification_type, data):
+            logger.debug(f"[Notification] Skipping duplicate notification for user {user_id}, type {notification_type}")
+            return None
+        
         # Create the notification
         notification = Notification(
             user_id=user_id,
@@ -97,7 +103,13 @@ class NotificationService:
         await self.db.flush()
         await self.db.refresh(notification)
         
-        # Queue push notification if enabled (to be implemented in Phase 4)
+        # Broadcast to real-time SSE connections (instant delivery)
+        try:
+            await broadcast_to_user(user_id, notification)
+        except Exception as e:
+            logger.warning(f"[Notification] Failed to broadcast real-time: {e}")
+        
+        # Queue push notification if enabled
         if is_critical or await self._check_push_preference(user_id, notification_type):
             await self._queue_push_notification(user_id, notification)
         
@@ -132,6 +144,99 @@ class NotificationService:
                 created.append(notification)
         
         return created
+    
+    async def _is_duplicate_notification(
+        self,
+        user_id: str,
+        notification_type: str,
+        data: Optional[Dict[str, Any]]
+    ) -> bool:
+        """
+        Check if a similar notification was sent in the last 5 minutes.
+        
+        Uses a hash of user_id + type + data to detect duplicates.
+        This prevents duplicate notifications from race conditions or retries.
+        """
+        try:
+            # Create idempotency key from user_id, type, and data
+            key_content = f"{user_id}:{notification_type}:{json.dumps(data, sort_keys=True) if data else ''}"
+            idempotency_hash = hashlib.md5(key_content.encode()).hexdigest()[:16]
+            
+            # Check for notifications in the last 5 minutes with same hash
+            cutoff_time = get_ist_now() - timedelta(minutes=5)
+            
+            result = await self.db.execute(
+                select(Notification).where(
+                    and_(
+                        Notification.user_id == user_id,
+                        Notification.type == notification_type,
+                        Notification.created_at >= cutoff_time
+                    )
+                ).limit(10)  # Check last 10 matching notifications
+            )
+            recent_notifications = result.scalars().all()
+            
+            # Compare data hashes
+            for notif in recent_notifications:
+                existing_key = f"{notif.user_id}:{notif.type}:{json.dumps(notif.data, sort_keys=True) if notif.data else ''}"
+                existing_hash = hashlib.md5(existing_key.encode()).hexdigest()[:16]
+                if existing_hash == idempotency_hash:
+                    return True  # Duplicate found
+            
+            return False
+        except Exception as e:
+            logger.warning(f"[Notification] Duplicate check failed: {e}")
+            return False  # On error, allow notification to be created
+    
+    async def cleanup_old_notifications(
+        self,
+        days: int = 30,
+        user_id: Optional[str] = None
+    ) -> int:
+        """
+        Delete notifications older than specified days.
+        
+        Args:
+            days: Number of days to keep notifications (default 30)
+            user_id: Optional user_id to limit cleanup to specific user
+            
+        Returns:
+            Number of notifications deleted
+        """
+        try:
+            cutoff_time = get_ist_now() - timedelta(days=days)
+            
+            query = delete(Notification).where(
+                and_(
+                    Notification.created_at < cutoff_time,
+                    Notification.is_read == True  # Only delete read notifications
+                )
+            )
+            
+            if user_id:
+                query = query.where(Notification.user_id == user_id)
+            
+            result = await self.db.execute(query)
+            
+            # Also delete very old unread notifications (older than 90 days)
+            very_old_cutoff = get_ist_now() - timedelta(days=90)
+            old_unread_query = delete(Notification).where(
+                Notification.created_at < very_old_cutoff
+            )
+            if user_id:
+                old_unread_query = old_unread_query.where(Notification.user_id == user_id)
+            
+            old_result = await self.db.execute(old_unread_query)
+            
+            total_deleted = result.rowcount + old_result.rowcount
+            await self.db.commit()
+            
+            logger.info(f"[Notification] Cleaned up {total_deleted} old notifications")
+            return total_deleted
+            
+        except Exception as e:
+            logger.error(f"[Notification] Cleanup failed: {e}")
+            return 0
     
     async def _check_in_app_preference(
         self, 
@@ -234,6 +339,15 @@ class NotificationService:
                 elif notification.type == 'order_cancelled_by_customer':
                     url = f'/vendor?tab=orders'
         
+        # Rich media image (use notification data or default badge)
+        image_url = None
+        badge_url = '/icons/badge-72x72.png'
+        if notification.data:
+            image_url = notification.data.get('image_url')
+        
+        # Action buttons based on notification type
+        actions = self._get_notification_actions(notification.type, notification.data)
+        
         push_data = {
             'title': notification.title or 'The LSC',
             'body': notification.message,
@@ -244,22 +358,82 @@ class NotificationService:
             'tag': notification.type,
             'url': url,
             'data': notification.data,
+            # Rich media
+            'image': image_url,  # Large image for rich notifications
+            'badge': badge_url,  # Small badge icon
+            'icon': '/icons/icon-192x192.png',
+            # Actions
+            'actions': actions,
+            # Vibration pattern
+            'vibrate': [200, 100, 200, 100, 200] if notification.is_critical else [200, 100, 200],
+            # Require interaction for critical
+            'requireInteraction': notification.is_critical,
+            # Timestamp for ordering
+            'timestamp': get_ist_now().isoformat(),
         }
         
         # Send to each subscription
         for subscription in subscriptions:
             await self._send_single_push(subscription, push_data)
     
+    def _get_notification_actions(
+        self, 
+        notification_type: str, 
+        data: Optional[Dict[str, Any]]
+    ) -> List[Dict[str, str]]:
+        """Get action buttons based on notification type."""
+        actions = []
+        
+        if notification_type == 'new_order':
+            actions = [
+                {'action': 'view', 'title': '📋 View Order'},
+                {'action': 'accept', 'title': '✅ Quick Accept'},
+            ]
+        elif notification_type in ['order_accepted', 'order_delivered']:
+            actions = [
+                {'action': 'view', 'title': '📋 View Details'},
+            ]
+        elif notification_type.startswith('order_cancelled'):
+            actions = [
+                {'action': 'view', 'title': '📋 View Details'},
+                {'action': 'contact', 'title': '📞 Contact'},
+            ]
+        elif notification_type.startswith('vendor_unavailable'):
+            actions = [
+                {'action': 'reorder', 'title': '🔄 Find Alternative'},
+            ]
+        else:
+            actions = [
+                {'action': 'view', 'title': 'View'},
+                {'action': 'dismiss', 'title': 'Dismiss'},
+            ]
+        
+        return actions
+    
     async def _send_single_push(
         self,
         subscription: PushSubscription,
-        data: Dict[str, Any]
+        data: Dict[str, Any],
+        retry_count: int = 0,
+        max_retries: int = 3
     ) -> bool:
         """
-        Send push notification to a single subscription.
+        Send push notification to a single subscription with retry logic.
         
+        Uses exponential backoff for retries on transient failures.
         Returns True if successful, False otherwise.
         """
+        notification_id = data.get('notification_id')
+        notification_type = data.get('type', 'unknown')
+        user_id = str(subscription.user_id)
+        
+        # Track send attempt
+        try:
+            from .notification_analytics import track_push_sent
+            await track_push_sent(self.db, user_id, notification_type, notification_id)
+        except Exception:
+            pass  # Analytics is best-effort
+        
         try:
             # Import pywebpush here to allow graceful degradation if not installed
             from pywebpush import webpush, WebPushException
@@ -288,17 +462,23 @@ class NotificationService:
             subscription.last_used_at = get_ist_now()
             logger.info(f"[Push] Successfully sent push to endpoint: {subscription.endpoint[:50]}...")
             
+            # Track successful delivery
+            try:
+                from .notification_analytics import track_push_delivered
+                await track_push_delivered(self.db, user_id, notification_type, notification_id)
+            except Exception:
+                pass
+            
             return True
             
         except ImportError:
             # pywebpush not installed - skip silently
             return False
         except Exception as e:
-            # Log the error but don't raise - push is best-effort
             error_str = str(e)
-            logger.warning(f"[Push] Failed to send push: {error_str[:100]}")
+            logger.warning(f"[Push] Failed to send push (attempt {retry_count + 1}): {error_str[:100]}")
             
-            # Check if subscription is invalid (410 Gone or 404)
+            # Check if subscription is invalid (410 Gone or 404 Not Found)
             if '410' in error_str or '404' in error_str:
                 # Subscription is no longer valid - delete it
                 logger.info(f"[Push] Removing stale subscription (410/404): {subscription.endpoint[:50]}...")
@@ -306,6 +486,43 @@ class NotificationService:
                     await self.db.delete(subscription)
                 except:
                     pass
+                
+                # Track failure
+                try:
+                    from .notification_analytics import track_push_failed
+                    await track_push_failed(
+                        self.db, user_id, notification_type, notification_id,
+                        "Subscription expired (410/404)"
+                    )
+                except Exception:
+                    pass
+                
+                return False
+            
+            # Check for rate limiting (429)
+            if '429' in error_str:
+                logger.warning(f"[Push] Rate limited, will retry with backoff")
+            
+            # Retry with exponential backoff for transient failures
+            if retry_count < max_retries:
+                delay = (2 ** retry_count) + (asyncio.get_event_loop().time() % 1)  # Add jitter
+                logger.info(f"[Push] Retrying in {delay:.1f}s...")
+                await asyncio.sleep(delay)
+                return await self._send_single_push(
+                    subscription, data, retry_count + 1, max_retries
+                )
+            
+            logger.error(f"[Push] Max retries exceeded for endpoint: {subscription.endpoint[:50]}...")
+            
+            # Track final failure
+            try:
+                from .notification_analytics import track_push_failed
+                await track_push_failed(
+                    self.db, user_id, notification_type, notification_id,
+                    f"Max retries exceeded: {error_str[:100]}"
+                )
+            except Exception:
+                pass
             
             return False
     

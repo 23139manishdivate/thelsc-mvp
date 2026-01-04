@@ -33,7 +33,12 @@ async def subscribe_to_push(
     
     A user can have multiple subscriptions (multiple devices/browsers).
     """
+    import logging
+    logger = logging.getLogger(__name__)
+    
     try:
+        logger.info(f"[Push] Subscribe request for user {current_user.id}, endpoint: {subscription.endpoint[:50]}...")
+        
         # Check if subscription already exists for this user and endpoint
         existing_result = await db.execute(
             select(PushSubscription).where(
@@ -45,9 +50,15 @@ async def subscribe_to_push(
         
         if existing:
             # Update existing subscription keys
+            logger.info(f"[Push] Updating existing subscription for user {current_user.id}")
             existing.p256dh_key = subscription.keys.p256dh
             existing.auth_key = subscription.keys.auth
             existing.last_used_at = get_ist_now()
+            # Update FCM token and device type if provided
+            if subscription.fcm_token:
+                existing.fcm_token = subscription.fcm_token
+            if subscription.device_type:
+                existing.device_type = subscription.device_type
             await db.commit()
             await db.refresh(existing)
             
@@ -59,16 +70,20 @@ async def subscribe_to_push(
             )
         else:
             # Create new subscription
+            logger.info(f"[Push] Creating new subscription for user {current_user.id}")
             new_subscription = PushSubscription(
                 user_id=current_user.id,
                 endpoint=subscription.endpoint,
                 p256dh_key=subscription.keys.p256dh,
-                auth_key=subscription.keys.auth
+                auth_key=subscription.keys.auth,
+                fcm_token=subscription.fcm_token,
+                device_type=subscription.device_type
             )
             db.add(new_subscription)
             await db.commit()
             await db.refresh(new_subscription)
             
+            logger.info(f"[Push] Successfully created subscription {new_subscription.id} for user {current_user.id}")
             return PushSubscriptionResponse(
                 id=new_subscription.id,
                 endpoint=new_subscription.endpoint,
@@ -77,9 +92,63 @@ async def subscribe_to_push(
             )
             
     except Exception as e:
+        # Rollback on any error
+        await db.rollback()
+        import traceback
+        logger.error(f"[Push] Failed to store subscription for user {current_user.id}: {type(e).__name__}: {e}")
+        logger.error(f"[Push] Traceback: {traceback.format_exc()}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to store push subscription: {str(e)}"
+        )
+
+
+from pydantic import BaseModel
+
+class FCMTokenUpdate(BaseModel):
+    endpoint: str
+    fcm_token: str
+
+
+@router.patch("/update-fcm-token")
+async def update_fcm_token(
+    data: FCMTokenUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Update FCM token for an existing push subscription.
+    This is called in background after the VAPID subscription is registered.
+    """
+    try:
+        # Find the subscription by endpoint
+        result = await db.execute(
+            select(PushSubscription).where(
+                PushSubscription.user_id == current_user.id,
+                PushSubscription.endpoint == data.endpoint
+            )
+        )
+        subscription = result.scalar_one_or_none()
+        
+        if not subscription:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Subscription not found"
+            )
+        
+        # Update FCM token
+        subscription.fcm_token = data.fcm_token
+        subscription.last_used_at = get_ist_now()
+        await db.commit()
+        
+        return {"status": "updated", "message": "FCM token updated successfully"}
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to update FCM token: {str(e)}"
         )
 
 
