@@ -21,18 +21,39 @@ else:
     load_dotenv(override=True)
 
 # Now import everything else
-from fastapi import FastAPI, Depends
+from fastapi import FastAPI, Depends, Request
 from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 import os
 import logging
+import sys
+import traceback
+import uuid
 from datetime import datetime
 from fastapi.middleware.cors import CORSMiddleware
 from .database import engine, Base, get_db, AsyncSessionLocal
-from .routers import auth, vendor, customer, notifications, push, users
+from .routers import auth, vendor, customer, notifications, push, users, realtime
 from sqlalchemy import text
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
+# Configure logging - use INFO level even in dev to avoid aiosqlite DEBUG spam
+# The DEBUG logging for aiosqlite was causing MASSIVE slowdowns
+log_level = logging.INFO  # Always INFO - DEBUG is too noisy and slow
+log_format = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+# Simple but effective logging configuration
+logging.basicConfig(
+    level=log_level,
+    format=log_format,
+    handlers=[
+        logging.StreamHandler(sys.stdout)  # Ensure logs go to stdout for Render
+    ]
+)
+
+# Silence noisy loggers that slow down development
+logging.getLogger("aiosqlite").setLevel(logging.WARNING)
+logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
+
 logger = logging.getLogger(__name__)
 
 # Environment detection
@@ -41,7 +62,9 @@ IS_PRODUCTION = os.getenv("ENVIRONMENT", "development").lower() == "production"
 app = FastAPI(
     title="Tiffin Management System",
     description="Backend API for Tiffin Management MVP",
-    version="1.0.0"
+    version="1.0.0",
+    docs_url=None if IS_PRODUCTION else "/docs",  # Disable docs in production for security
+    redoc_url=None if IS_PRODUCTION else "/redoc",
 )
 
 # CORS middleware for frontend integration
@@ -73,6 +96,105 @@ app.include_router(customer.router)
 app.include_router(notifications.router)
 app.include_router(push.router)
 app.include_router(users.router)  # Clerk user sync and profile management
+app.include_router(realtime.router)  # Real-time SSE notifications
+
+# Include scheduled notifications router
+try:
+    from .routers import scheduled_notifications
+    app.include_router(scheduled_notifications.router)
+except ImportError as e:
+    logger.warning(f"Could not load scheduled notifications router: {e}")
+
+
+# ===== GLOBAL EXCEPTION HANDLERS =====
+# These ensure all errors are properly logged and returned in consistent format
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    """Handle HTTP exceptions with proper logging."""
+    request_id = str(uuid.uuid4())[:8]
+    
+    # Log error with context
+    logger.warning(
+        f"[{request_id}] HTTP {exc.status_code} - {request.method} {request.url.path} - {exc.detail}"
+    )
+    
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "error": True,
+            "message": exc.detail,
+            "status_code": exc.status_code,
+            "request_id": request_id,
+        },
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """Handle validation errors with clear error messages."""
+    request_id = str(uuid.uuid4())[:8]
+    
+    # Extract validation errors
+    errors = []
+    for error in exc.errors():
+        field = ".".join(str(loc) for loc in error["loc"])
+        errors.append({
+            "field": field,
+            "message": error["msg"],
+            "type": error["type"],
+        })
+    
+    logger.warning(
+        f"[{request_id}] Validation Error - {request.method} {request.url.path} - {errors}"
+    )
+    
+    return JSONResponse(
+        status_code=422,
+        content={
+            "error": True,
+            "message": "Validation failed",
+            "errors": errors,
+            "request_id": request_id,
+        },
+    )
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    """Handle all unhandled exceptions with proper logging."""
+    request_id = str(uuid.uuid4())[:8]
+    
+    # Log full traceback for debugging
+    logger.error(
+        f"[{request_id}] UNHANDLED EXCEPTION - {request.method} {request.url.path}\n"
+        f"Exception Type: {type(exc).__name__}\n"
+        f"Exception Message: {str(exc)}\n"
+        f"Traceback:\n{traceback.format_exc()}"
+    )
+    
+    # In production, don't expose internal error details
+    if IS_PRODUCTION:
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": True,
+                "message": "An internal server error occurred. Please try again later.",
+                "request_id": request_id,
+            },
+        )
+    else:
+        # In development, show full error details
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": True,
+                "message": str(exc),
+                "exception_type": type(exc).__name__,
+                "request_id": request_id,
+                "traceback": traceback.format_exc().split("\n"),
+            },
+        )
 
 @app.get("/")
 async def root():
@@ -151,6 +273,24 @@ async def startup():
         async with AsyncSessionLocal() as session:
             await session.execute(text("SELECT 1"))
         logger.info("Database connection test successful")
+        
+        # Apply SQLite performance optimizations for local development
+        from .database import DATABASE_URL
+        if "sqlite" in DATABASE_URL:
+            async with AsyncSessionLocal() as session:
+                # WAL mode - allows concurrent reads during writes (HUGE speedup)
+                await session.execute(text("PRAGMA journal_mode=WAL"))
+                # NORMAL sync - safe but faster than FULL (default)
+                await session.execute(text("PRAGMA synchronous=NORMAL"))
+                # Increase cache size to 64MB for faster queries
+                await session.execute(text("PRAGMA cache_size=-64000"))
+                # Memory-mapped I/O for faster reads (256MB)
+                await session.execute(text("PRAGMA mmap_size=268435456"))
+                # Temp tables in memory
+                await session.execute(text("PRAGMA temp_store=MEMORY"))
+                await session.commit()
+            logger.info("SQLite PRAGMA optimizations applied (WAL mode, cache, mmap)")
+            
     except Exception as e:
         error_msg = (
             f"\n{'='*80}\n"
@@ -189,11 +329,38 @@ async def startup():
             logger.warning("Continuing startup - verify tables exist manually if needed")
     
     logger.info(f"Application started in {'PRODUCTION' if IS_PRODUCTION else 'DEVELOPMENT'} mode")
+    
+    # Start scheduled notification service (in production only or if explicitly enabled)
+    enable_scheduler = os.getenv("ENABLE_NOTIFICATION_SCHEDULER", "true").lower() == "true"
+    if enable_scheduler:
+        try:
+            from .services.scheduled_notifications import start_scheduler
+            await start_scheduler()
+            logger.info("Scheduled notification service started")
+        except Exception as e:
+            logger.warning(f"Could not start notification scheduler: {e}")
 
 
 @app.on_event("shutdown")
 async def shutdown():
     """Application shutdown: Clean up resources."""
     logger.info("Shutting down application...")
+    
+    # Stop scheduled notification service
+    try:
+        from .services.scheduled_notifications import stop_scheduler
+        await stop_scheduler()
+        logger.info("Scheduled notification service stopped")
+    except Exception as e:
+        logger.warning(f"Could not stop notification scheduler: {e}")
+    
+    # Close Redis connections
+    try:
+        from .services.redis_pubsub import close_redis
+        await close_redis()
+        logger.info("Redis connections closed")
+    except Exception as e:
+        logger.warning(f"Could not close Redis: {e}")
+    
     await engine.dispose()
     logger.info("Database connections closed")
