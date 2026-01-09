@@ -266,55 +266,79 @@ async def ping():
 @app.on_event("startup")
 async def startup():
     """Application startup: Initialize database tables and warm up connections."""
+    import asyncio
+    
     logger.info("Starting up application...")
     
-    # Test database connection first
-    try:
-        async with AsyncSessionLocal() as session:
-            await session.execute(text("SELECT 1"))
-        logger.info("Database connection test successful")
-        
-        # Apply SQLite performance optimizations for local development
-        from .database import DATABASE_URL
-        if "sqlite" in DATABASE_URL:
+    # Database connection with retry logic for cold starts (Supabase/Render)
+    # This is critical for production deployments where DB may need to wake up
+    max_retries = 3
+    retry_delays = [5, 15, 30]  # Exponential backoff: 5s, 15s, 30s
+    db_connected = False
+    last_error = None
+    
+    for attempt in range(max_retries):
+        try:
+            logger.info(f"Database connection attempt {attempt + 1}/{max_retries}...")
             async with AsyncSessionLocal() as session:
-                # WAL mode - allows concurrent reads during writes (HUGE speedup)
-                await session.execute(text("PRAGMA journal_mode=WAL"))
-                # NORMAL sync - safe but faster than FULL (default)
-                await session.execute(text("PRAGMA synchronous=NORMAL"))
-                # Increase cache size to 64MB for faster queries
-                await session.execute(text("PRAGMA cache_size=-64000"))
-                # Memory-mapped I/O for faster reads (256MB)
-                await session.execute(text("PRAGMA mmap_size=268435456"))
-                # Temp tables in memory
-                await session.execute(text("PRAGMA temp_store=MEMORY"))
-                await session.commit()
-            logger.info("SQLite PRAGMA optimizations applied (WAL mode, cache, mmap)")
+                await session.execute(text("SELECT 1"))
+            logger.info("Database connection test successful")
+            db_connected = True
             
-    except Exception as e:
-        error_msg = (
-            f"\n{'='*80}\n"
-            f"CRITICAL: Failed to connect to database during startup!\n"
-            f"{'='*80}\n"
-            f"Error: {str(e)}\n\n"
-            f"TROUBLESHOOTING STEPS:\n"
-            f"1. Verify DATABASE_URL environment variable is set in Render Dashboard\n"
-            f"2. Check that DATABASE_URL uses correct format:\n"
-            f"   postgresql://postgres:[PASSWORD]@db.[PROJECT-REF].supabase.co:5432/postgres\n"
-            f"3. For Supabase: Use DIRECT connection (port 5432), NOT pooler (port 6543)\n"
-            f"4. Verify database password is correct in Supabase Dashboard\n"
-            f"5. Ensure database server is accessible and not paused\n"
-            f"6. Check Render logs for more details\n"
-            f"{'='*80}\n"
+            # Apply SQLite performance optimizations for local development
+            from .database import DATABASE_URL
+            if "sqlite" in DATABASE_URL:
+                async with AsyncSessionLocal() as session:
+                    # WAL mode - allows concurrent reads during writes (HUGE speedup)
+                    await session.execute(text("PRAGMA journal_mode=WAL"))
+                    # NORMAL sync - safe but faster than FULL (default)
+                    await session.execute(text("PRAGMA synchronous=NORMAL"))
+                    # Increase cache size to 64MB for faster queries
+                    await session.execute(text("PRAGMA cache_size=-64000"))
+                    # Memory-mapped I/O for faster reads (256MB)
+                    await session.execute(text("PRAGMA mmap_size=268435456"))
+                    # Temp tables in memory
+                    await session.execute(text("PRAGMA temp_store=MEMORY"))
+                    await session.commit()
+                logger.info("SQLite PRAGMA optimizations applied (WAL mode, cache, mmap)")
+            
+            break  # Success - exit retry loop
+            
+        except Exception as e:
+            last_error = e
+            if attempt < max_retries - 1:
+                delay = retry_delays[attempt]
+                logger.warning(
+                    f"Database connection attempt {attempt + 1} failed: {str(e)[:100]}. "
+                    f"Retrying in {delay} seconds..."
+                )
+                await asyncio.sleep(delay)
+            else:
+                # Final attempt failed
+                error_msg = (
+                    f"\n{'='*80}\n"
+                    f"CRITICAL: Failed to connect to database after {max_retries} attempts!\n"
+                    f"{'='*80}\n"
+                    f"Error: {str(e)}\n\n"
+                    f"TROUBLESHOOTING STEPS:\n"
+                    f"1. Verify DATABASE_URL environment variable is set in Render Dashboard\n"
+                    f"2. Check that DATABASE_URL uses correct format:\n"
+                    f"   postgresql://postgres:[PASSWORD]@db.[PROJECT-REF].supabase.co:5432/postgres\n"
+                    f"3. For Supabase: Use DIRECT connection (port 5432), NOT pooler (port 6543)\n"
+                    f"4. Verify database password is correct in Supabase Dashboard\n"
+                    f"5. Ensure database server is accessible and not paused\n"
+                    f"6. Check Render logs for more details\n"
+                    f"{'='*80}\n"
+                )
+                logger.error(error_msg)
+    
+    # Handle connection failure in production
+    if not db_connected and IS_PRODUCTION:
+        raise RuntimeError(
+            "Application cannot start without database connection in production. "
+            f"Please check DATABASE_URL environment variable and database accessibility. "
+            f"Last error: {last_error}"
         )
-        logger.error(error_msg)
-        
-        # In production, fail fast if database is unavailable
-        if IS_PRODUCTION:
-            raise RuntimeError(
-                "Application cannot start without database connection in production. "
-                "Please check DATABASE_URL environment variable and database accessibility."
-            ) from e
     
     # Create tables on startup (if connection succeeded)
     try:

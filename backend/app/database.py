@@ -96,7 +96,8 @@ elif "postgresql" in DATABASE_URL:
         "server_settings": {
             "jit": "off"  # Disable JIT to avoid issues with pgbouncer
         },
-        "command_timeout": 60,  # 60 second timeout for queries
+        "command_timeout": 120,  # 120 second timeout for queries (handles slow cold starts)
+        "timeout": 60,  # 60 second connection timeout (Supabase cold start can be slow)
     }
     
     # Production-optimized engine settings for PostgreSQL
@@ -107,7 +108,7 @@ elif "postgresql" in DATABASE_URL:
         "pool_size": 5,  # Base number of connections to maintain
         "max_overflow": 10,  # Allow up to 15 total connections (5 + 10)
         "pool_recycle": 300,  # Recycle connections every 5 minutes (Supabase compatibility)
-        "pool_timeout": 30,  # Wait up to 30s for a connection from pool
+        "pool_timeout": 60,  # Wait up to 60s for a connection from pool (increased from 30s)
     }
     
     logger.info(f"PostgreSQL configured - Production mode: {IS_PRODUCTION}")
