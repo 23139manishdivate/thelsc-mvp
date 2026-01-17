@@ -49,7 +49,9 @@ async def discover_vendors(
     query = select(Vendor).where(Vendor.is_active == True)
     
     if area:
-        query = query.where(Vendor.service_areas.contains([area]))
+        # Use ANY to check if the area string exists in the service_areas array
+        # This avoids the strict type mismatch with @> operator in asyncpg
+        query = query.where(Vendor.service_areas.any(area))
     
     result = await db.execute(query)
     vendors = result.scalars().all()
