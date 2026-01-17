@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { UtensilsCrossed, Clock, MapPin, DollarSign, ChefHat, Users } from 'lucide-react';
+import { UtensilsCrossed, ChefHat, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Footer1 } from '@/components/Footer1';
 import { CTA1 } from '@/components/CTA1';
@@ -70,7 +70,7 @@ export default function Home() {
             <div className="absolute inset-0 gradient-primary opacity-10 dark:opacity-0 transition-opacity duration-300" />
 
             {/* Dark Mode Background - Deep Gradient + Noise */}
-            <div className="absolute inset-0 hidden dark:block bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-gray-700 via-gray-900 to-black -z-30" />
+            <div className="absolute inset-0 hidden dark:block bg-[radial-gradient(ellipse_at_top,var(--tw-gradient-stops))] from-gray-700 via-gray-900 to-black -z-30" />
 
             {/* Noise Texture - Visible Grain */}
             <div className="absolute inset-0 hidden dark:block opacity-30 pointer-events-none -z-20"
@@ -81,9 +81,9 @@ export default function Home() {
             />
 
             {/* Grid Pattern - Light Mode */}
-            <div className="absolute inset-0 block dark:hidden -z-10 [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]">
+            <div className="absolute inset-0 block dark:hidden -z-10 mask-[radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]">
               <div
-                className="absolute inset-0 bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--secondary))] opacity-15"
+                className="absolute inset-0 bg-linear-to-r from-[hsl(var(--primary))] to-[hsl(var(--secondary))] opacity-15"
                 style={{
                   maskImage: 'linear-gradient(to right, black 1px, transparent 1px), linear-gradient(to bottom, black 1px, transparent 1px)',
                   WebkitMaskImage: 'linear-gradient(to right, black 1px, transparent 1px), linear-gradient(to bottom, black 1px, transparent 1px)',
@@ -94,9 +94,9 @@ export default function Home() {
             </div>
 
             {/* Grid Pattern - Dark Mode */}
-            <div className="absolute inset-0 hidden dark:block -z-10 [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]">
+            <div className="absolute inset-0 hidden dark:block -z-10 mask-[radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]">
               <div
-                className="absolute inset-0 bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--secondary))] opacity-25"
+                className="absolute inset-0 bg-linear-to-r from-[hsl(var(--primary))] to-[hsl(var(--secondary))] opacity-25"
                 style={{
                   maskImage: 'linear-gradient(to right, black 1px, transparent 1px), linear-gradient(to bottom, black 1px, transparent 1px)',
                   WebkitMaskImage: 'linear-gradient(to right, black 1px, transparent 1px), linear-gradient(to bottom, black 1px, transparent 1px)',
@@ -121,9 +121,9 @@ export default function Home() {
                   <span>{t('home.hero.badge')}</span>
                 </div>
 
-                <h1 className="text-5xl md:text-6xl font-bold text-[hsl(var(--foreground))] font-[var(--font-display)] mb-6 animate-fade-in">
+                <h1 className="text-5xl md:text-6xl text-[hsl(var(--foreground))] font-(--font-display) mb-6 animate-fade-in">
                   {t('home.hero.title')}
-                  <span className="block bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--secondary))] bg-clip-text text-transparent">
+                  <span className="block bg-linear-to-r from-[hsl(var(--primary))] to-[hsl(var(--secondary))] bg-clip-text text-transparent">
                     {t('home.hero.titleHighlight')}
                   </span>
                 </h1>
@@ -152,7 +152,7 @@ export default function Home() {
               </div>
             </div>
             {/* Smooth Transition Overlay */}
-            <div className="absolute bottom-0 left-0 w-full h-32 bg-gradient-to-t from-[hsl(var(--background))] to-transparent z-20 pointer-events-none" />
+            <div className="absolute bottom-0 left-0 w-full h-32 bg-linear-to-t from-[hsl(var(--background))] to-transparent z-20 pointer-events-none" />
           </section>
 
           {/* Features Section - Bento Grid */}
