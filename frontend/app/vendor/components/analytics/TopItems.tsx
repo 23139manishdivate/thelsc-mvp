@@ -2,8 +2,7 @@ import React, { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { MenuMatrixItem } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Trophy, TrendingUp, DollarSign } from 'lucide-react';
-import Badge from '@/components/ui/badge';
+import { Trophy } from 'lucide-react';
 
 export default function TopItems() {
     const [items, setItems] = useState<MenuMatrixItem[]>([]);

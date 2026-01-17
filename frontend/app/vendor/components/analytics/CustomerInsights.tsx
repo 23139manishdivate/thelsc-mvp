@@ -2,9 +2,9 @@ import React, { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { CustomerInsight } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import Badge from '@/components/ui/badge';
-import { AlertTriangle, Award, UserCheck, UserX } from 'lucide-react';
+import { AlertTriangle, Award } from 'lucide-react';
 
 export default function CustomerInsights() {
     const [insights, setInsights] = useState<CustomerInsight[]>([]);
@@ -45,7 +45,7 @@ export default function CustomerInsights() {
                         </Badge>
                     </div>
                     <CardDescription>
-                        Default customers who haven't ordered in 3-7 days.
+                        Default customers who haven&apos;t ordered in 3-7 days.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
