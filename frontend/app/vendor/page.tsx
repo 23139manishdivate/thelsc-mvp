@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import Tabs from '@/components/ui/custom-tabs';
@@ -52,13 +52,13 @@ export default function VendorDashboard() {
     const searchParams = useSearchParams();
 
     // Initialize activeTab from URL or default to 'kitchen'
-    const getInitialTab = () => {
+    const getActiveTab = () => {
         const tabParam = searchParams.get('tab');
         const validTabs = ['kitchen', 'orders', 'customers', 'billing'];
         return (tabParam && validTabs.includes(tabParam)) ? tabParam : 'kitchen';
     };
 
-    const [activeTab, setActiveTab] = useState<string>(getInitialTab);
+    const activeTab = getActiveTab();
 
     useEffect(() => {
         // Only check authentication after loading is complete
@@ -73,20 +73,10 @@ export default function VendorDashboard() {
     }, [isAuthenticated, role, isLoading, router]);
 
     // Read tab from URL query parameter and sync when URL changes
-    useEffect(() => {
-        const tabParam = searchParams.get('tab');
-        const validTabs = ['kitchen', 'orders', 'customers', 'billing'];
-        const newTab = (tabParam && validTabs.includes(tabParam)) ? tabParam : 'kitchen';
 
-        // Only update if different to avoid unnecessary re-renders
-        if (newTab !== activeTab) {
-            setActiveTab(newTab);
-        }
-    }, [searchParams]); // Removed activeTab from dependencies to avoid loop
 
     // Handle tab change and update URL
     const handleTabChange = (tabId: string) => {
-        setActiveTab(tabId);
         // Update URL without causing a full page reload
         const url = new URL(window.location.href);
         url.searchParams.set('tab', tabId);
@@ -133,7 +123,7 @@ export default function VendorDashboard() {
         <Layout>
             <div className="max-w-7xl mx-auto">
                 <div className="mb-8">
-                    <h1 className="text-3xl font-bold text-[hsl(var(--foreground))] font-[var(--font-display)]">
+                    <h1 className="text-3xl text-[hsl(var(--foreground))] font-(--font-display)">
                         {t('vendor.dashboard.title')}
                     </h1>
                     <p className="text-[hsl(var(--muted-foreground))] mt-1">

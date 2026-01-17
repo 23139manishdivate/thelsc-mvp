@@ -18,25 +18,6 @@ export default function Analytics() {
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    useEffect(() => {
-        loadData();
-    }, [filter]);
-
-    const loadData = async () => {
-        setIsLoading(true);
-        setError(null);
-        try {
-            const { startDate, endDate } = getDateRange(filter);
-            const data = await api.vendor.getStats(startDate, endDate);
-            setStats(data);
-        } catch (error: any) {
-            console.error('Error loading analytics:', error);
-            setError(error?.response?.data?.detail || error?.message || 'Failed to load analytics data');
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
     const getDateRange = (filterType: string) => {
         const endDate = getISTDateString();
         let startDate = endDate;
@@ -51,6 +32,32 @@ export default function Analytics() {
         return { startDate, endDate };
     };
 
+    const loadData = React.useCallback(async () => {
+        if (!isSynced) return;
+        setIsLoading(true);
+        setError(null);
+        try {
+            const { startDate, endDate } = getDateRange(filter);
+            const data = await api.vendor.getStats(startDate, endDate);
+            setStats(data);
+        } catch (error: unknown) {
+            console.error('Error loading analytics:', error);
+            // Safely cast or access error properties
+            const errorMessage = (error as { response?: { data?: { detail?: string } }, message?: string })?.response?.data?.detail
+                || (error as Error)?.message
+                || 'Failed to load analytics data';
+            setError(errorMessage);
+        } finally {
+            setIsLoading(false);
+        }
+    }, [filter, isSynced]);
+
+    useEffect(() => {
+        if (isSynced) {
+            loadData();
+        }
+    }, [loadData, isSynced]);
+
     const formatCurrency = (amount: number) => {
         return new Intl.NumberFormat('en-IN', {
             style: 'currency',
@@ -59,7 +66,7 @@ export default function Analytics() {
         }).format(amount);
     };
 
-    if (isLoading) {
+    if (isLoading || !isSynced) {
         return <div className="flex justify-center p-8"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>;
     }
 
@@ -84,14 +91,17 @@ export default function Analytics() {
         <div className="space-y-4 md:space-y-6 animate-in fade-in duration-500">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div>
-                    <h2 className="text-2xl font-bold tracking-tight">Business Analytics</h2>
+                    <h2 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+                        <Activity className="h-6 w-6 text-primary" />
+                        Business Analytics
+                    </h2>
                     <p className="text-muted-foreground">
                         Track your performance and growth
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-muted-foreground" />
-                    <Select value={filter} onValueChange={(v: any) => setFilter(v)}>
+                    <Select value={filter} onValueChange={(v: 'today' | '7days' | '30days') => setFilter(v)}>
                         <SelectTrigger className="w-[180px]">
                             <SelectValue placeholder="Select period" />
                         </SelectTrigger>

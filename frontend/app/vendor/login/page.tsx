@@ -22,7 +22,7 @@ export default function VendorLoginPage() {
     // Show loading while checking auth state
     if (isLoading) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))]">
+            <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))]">
                 <Loader2 className="w-8 h-8 animate-spin text-[hsl(var(--primary))]" />
             </div>
         );
@@ -31,14 +31,14 @@ export default function VendorLoginPage() {
     // If authenticated, show loading (redirect is happening)
     if (isAuthenticated) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))]">
+            <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))]">
                 <Loader2 className="w-8 h-8 animate-spin text-[hsl(var(--primary))]" />
             </div>
         );
     }
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))] px-4 py-12">
+        <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))] px-4 py-12">
             <div className="w-full flex justify-center animate-fade-in">
                 <AuthSplitLayout
                     title="Vendor Portal"
@@ -47,7 +47,7 @@ export default function VendorLoginPage() {
                     showRightSide={true}
                     rightHeadline={
                         <h2 className="text-3xl md:text-4xl font-bold leading-tight text-white">
-                            Cook with <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-amber-400">Passion</span>,<br />
+                            Cook with <span className="text-transparent bg-clip-text bg-linear-to-r from-emerald-400 to-amber-400">Passion</span>,<br />
                             Serve with Pride.
                         </h2>
                     }
