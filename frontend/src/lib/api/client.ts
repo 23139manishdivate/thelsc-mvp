@@ -8,21 +8,31 @@ import axios, { AxiosInstance, AxiosError } from 'axios';
 
 // Dynamically determine API URL based on the current host
 const getApiUrl = (): string => {
+    // 1. Prefer Environment Variable (Production & Local override)
     if (process.env.NEXT_PUBLIC_API_URL) {
         return process.env.NEXT_PUBLIC_API_URL;
     }
 
-    // In browser environment, use the current hostname
+    // 2. Browser Environment Logic
     if (typeof window !== 'undefined') {
         const hostname = window.location.hostname;
-        // If accessing via network IP, use that IP for API calls
-        if (hostname !== 'localhost' && hostname !== '127.0.0.1') {
+
+        // Localhost -> Local Backend
+        if (hostname === 'localhost' || hostname === '127.0.0.1') {
+            return 'http://127.0.0.1:8000';
+        }
+
+        // Local Network IP (e.g. 192.168.x.x) -> Assume Local Backend on Port 8000
+        // matches standard IPv4 format
+        const isIpAddress = /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname);
+        if (isIpAddress) {
             return `http://${hostname}:8000`;
         }
     }
 
-    // Default to localhost for server-side rendering and local development
-    return 'http://127.0.0.1:8000';
+    // 3. Safety Fallback for Production (if Env Var is missing)
+    // Prevents "infinite loading" by defaulting to the real backend instead of broken hostname:8000
+    return 'https://thelsc-backend.onrender.com';
 };
 
 // Export for debugging

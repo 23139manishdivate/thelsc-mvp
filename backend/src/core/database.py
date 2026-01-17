@@ -31,31 +31,27 @@ if IS_PRODUCTION:
         logger.error(error_msg)
         raise ValueError(error_msg)
     
-    # Validate PostgreSQL URL format
-    if not DATABASE_URL.startswith(("postgresql://", "postgresql+asyncpg://")):
-        error_msg = (
-            f"ERROR: Invalid DATABASE_URL format in production!\n"
-            f"Expected format: postgresql://user:password@host:port/database\n"
-            f"Got: {DATABASE_URL[:50]}..." if len(DATABASE_URL) > 50 else f"Got: {DATABASE_URL}"
-        )
-        logger.error(error_msg)
-        raise ValueError(error_msg)
+    # Relaxed validation for Production to support various potential formats
+    # if not DATABASE_URL.startswith(("postgresql://", "postgresql+asyncpg://")):
+    #    logger.warning(f"Production DATABASE_URL does not start with standard postgres prefix: {DATABASE_URL[:10]}...")
     
     # Log connection info (without exposing credentials)
     try:
         parsed = urllib.parse.urlparse(DATABASE_URL)
         safe_url = f"{parsed.scheme}://{parsed.hostname}:{parsed.port or 5432}{parsed.path}"
-        logger.info(f"Connecting to PostgreSQL database: {safe_url}")
+        logger.info(f"Connecting to database: {safe_url}")
     except Exception as e:
         logger.warning(f"Could not parse DATABASE_URL for logging: {e}")
 
 # Ensure async driver is used for PostgreSQL
 if DATABASE_URL.startswith("postgresql://"):
     DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1)
+elif DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+asyncpg://", 1)
 
 # Remove pgbouncer=true from query params if present, as it causes issues with asyncpg
 # asyncpg does not accept 'pgbouncer' as a keyword argument
-if "postgresql" in DATABASE_URL and "?" in DATABASE_URL:
+if ("postgresql" in DATABASE_URL or "postgres" in DATABASE_URL) and "?" in DATABASE_URL:
     # Parse the URL
     url_parts = urllib.parse.urlparse(DATABASE_URL)
     qs = urllib.parse.parse_qs(url_parts.query)
@@ -93,7 +89,7 @@ if "sqlite" in DATABASE_URL:
         "poolclass": StaticPool,
     }
     logger.info("SQLite configured with StaticPool for fast local development")
-elif "postgresql" in DATABASE_URL:
+elif "postgres" in DATABASE_URL:
     # PostgreSQL with pgbouncer - disable prepared statements
     # This is CRITICAL for pgbouncer compatibility
     # The parameter gets passed directly to asyncpg.connect()
@@ -109,7 +105,7 @@ elif "postgresql" in DATABASE_URL:
     # Production-optimized engine settings for PostgreSQL
     engine_kwargs = {
         # CRITICAL: echo=False for performance - SQL logging is EXTREMELY slow
-        "echo": False,
+        "echo": True,
         "pool_pre_ping": True,  # Check connection health before use
         "pool_size": 5,  # Base number of connections to maintain
         "max_overflow": 10,  # Allow up to 15 total connections (5 + 10)
@@ -117,7 +113,7 @@ elif "postgresql" in DATABASE_URL:
         "pool_timeout": 60,  # Wait up to 60s for a connection from pool (increased from 30s)
     }
     
-    logger.info(f"PostgreSQL configured - Production mode: {IS_PRODUCTION}")
+    logger.info(f"PostgreSQL configured with PgBouncer support - Production mode: {IS_PRODUCTION}")
 
 # Create engine with optimized settings
 engine = create_async_engine(

@@ -48,8 +48,8 @@ logging.basicConfig(
     ]
 )
 
-logging.getLogger("aiosqlite").setLevel(logging.WARNING)
-logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
+# logging.getLogger("aiosqlite").setLevel(logging.WARNING)
+# logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
 
 logger = logging.getLogger(__name__)
 
