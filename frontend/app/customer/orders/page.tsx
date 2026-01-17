@@ -34,7 +34,7 @@ import {
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCart } from '@/contexts/CartContext';
-import { toISTDateString } from '@/lib/dateUtils';
+import { toISTDateString, toISTTimeString } from '@/lib/dateUtils';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
 import { format, isToday, isYesterday, startOfWeek, isWithinInterval } from 'date-fns';
@@ -275,19 +275,20 @@ export default function OrdersPage() {
     // --- Computed Data ---
 
     const orderStats = useMemo(() => {
+        const now = new Date();
         const thisMonth = allOrders.filter(o => {
             const d = new Date(o.order_date);
-            const now = new Date();
             return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
         });
-        const delivered = allOrders.filter(o => o.status === 'delivered');
+        // Calculate spent and avg from only THIS MONTH's delivered orders
+        const thisMonthDelivered = thisMonth.filter(o => o.status === 'delivered');
         const active = allOrders.filter(o => ['pending', 'accepted'].includes(o.status));
-        const totalSpent = delivered.reduce((sum, o) => sum + Number(o.total_amount), 0);
+        const totalSpent = thisMonthDelivered.reduce((sum, o) => sum + Number(o.total_amount), 0);
 
         return {
             count: thisMonth.length,
             spent: totalSpent,
-            avg: delivered.length ? totalSpent / delivered.length : 0,
+            avg: thisMonthDelivered.length ? totalSpent / thisMonthDelivered.length : 0,
             active: active.length
         };
     }, [allOrders]);
@@ -384,7 +385,7 @@ export default function OrdersPage() {
 
     const formatTime = (dateStr: string) => {
         if (!mounted) return '';
-        return format(new Date(dateStr), 'h:mm a');
+        return toISTTimeString(dateStr);
     };
 
     // --- Render ---

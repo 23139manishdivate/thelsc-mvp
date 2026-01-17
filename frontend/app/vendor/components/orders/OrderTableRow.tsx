@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { CheckSquare, Square, CheckCircle, Truck } from 'lucide-react';
 import type { Order, OrderStatus } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { toISTTimeString } from '@/lib/dateUtils';
 
 interface OrderTableRowProps {
     order: Order;
@@ -34,11 +35,7 @@ export function OrderTableRow({
     onStatusUpdate,
     onCancelClick,
 }: OrderTableRowProps) {
-    const timeString = new Date(order.order_date).toLocaleTimeString('en-IN', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true
-    }).toLowerCase();
+    const timeString = toISTTimeString(order.order_date);
 
     const renderStatusBadge = () => {
         switch (order.status) {
