@@ -26,7 +26,6 @@ import {
     ChevronDown,
     Sparkles,
     Timer,
-    Coffee,
     Moon,
     ShoppingBag,
     Store,
@@ -49,7 +48,7 @@ type QuickDateFilter = 'all' | 'today' | 'yesterday' | 'week';
 // --- Config ---
 
 const statusConfig: Record<string, {
-    icon: any;
+    icon: React.ElementType;
     color: string;
     bgColor: string;
     borderColor: string;
@@ -183,11 +182,35 @@ export default function OrdersPage() {
     const [isPulling, setIsPulling] = useState(false);
     const pullThreshold = 80;
 
+    // Track if we have orders to avoid circular dependency in loadOrders
+    const hasOrdersRef = React.useRef(false);
+
+    const loadOrders = React.useCallback(async (silent = false) => {
+        if (!silent && !hasOrdersRef.current) setIsLoading(true);
+        if (silent) setIsRefreshing(true);
+        setError(null);
+        try {
+            const ordersData = await api.customer.getOrders();
+            setAllOrders(ordersData);
+            hasOrdersRef.current = ordersData.length > 0;
+        } catch (error: unknown) {
+            console.error('Error loading orders:', error);
+            const err = error as { response?: { data?: { detail?: string | object } } };
+            const detail = err?.response?.data?.detail;
+            setError(detail ? (typeof detail === 'string' ? detail : JSON.stringify(detail)) : 'Failed to load orders');
+        } finally {
+            setIsLoading(false);
+            setIsRefreshing(false);
+            setPullDistance(0);
+            setIsPulling(false);
+        }
+    }, []);
+
     // Initial Load
     useEffect(() => {
         setMounted(true);
         if (isSynced) loadOrders();
-    }, [isSynced]);
+    }, [isSynced, loadOrders]);
 
     useEffect(() => {
         // Polling for live updates - 10 second interval for quick feedback during development
@@ -206,26 +229,7 @@ export default function OrdersPage() {
             clearInterval(timer);
             document.removeEventListener('visibilitychange', handleVisibilityChange);
         };
-    }, [isSynced]);
-
-    const loadOrders = async (silent = false) => {
-        if (!silent && allOrders.length === 0) setIsLoading(true);
-        if (silent) setIsRefreshing(true);
-        setError(null);
-        try {
-            const ordersData = await api.customer.getOrders();
-            setAllOrders(ordersData);
-        } catch (error: any) {
-            console.error('Error loading orders:', error);
-            const detail = error?.response?.data?.detail;
-            setError(detail ? (typeof detail === 'string' ? detail : JSON.stringify(detail)) : 'Failed to load orders');
-        } finally {
-            setIsLoading(false);
-            setIsRefreshing(false);
-            setPullDistance(0);
-            setIsPulling(false);
-        }
-    };
+    }, [isSynced, loadOrders]);
 
     // Pull-to-Refresh Handler
     useEffect(() => {
@@ -266,7 +270,7 @@ export default function OrdersPage() {
             document.removeEventListener('touchmove', handleTouchMove);
             document.removeEventListener('touchend', handleTouchEnd);
         };
-    }, [isPulling, pullDistance, isRefreshing]);
+    }, [isPulling, pullDistance, isRefreshing, loadOrders]);
 
     // --- Computed Data ---
 
@@ -454,7 +458,7 @@ export default function OrdersPage() {
                     {/* Header */}
                     <div className="flex items-center justify-between gap-4 mb-8">
                         <div>
-                            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground font-[var(--font-display)]">
+                            <h1 className="text-3xl sm:text-4xl tracking-tight text-foreground font-(--font-display)">
                                 My Orders
                             </h1>
                             <p className="text-muted-foreground mt-1 text-sm sm:text-lg hidden sm:block">
@@ -511,9 +515,9 @@ export default function OrdersPage() {
                     <div className="sticky top-20 z-30 mb-8">
                         <div className="relative rounded-2xl overflow-hidden backdrop-blur-2xl border border-white/10 shadow-lg shadow-black/5 p-2 transition-all duration-300">
                             {/* Glass gradient overlay */}
-                            <div className="absolute inset-0 bg-gradient-to-br from-zinc-900/90 via-zinc-900/80 to-zinc-900/90" />
+                            <div className="absolute inset-0 bg-linear-to-br from-zinc-900/90 via-zinc-900/80 to-zinc-900/90" />
                             {/* Top highlight for glass effect */}
-                            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
+                            <div className="absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-white/20 to-transparent" />
                             {/* Inner content wrapper */}
                             <div className="relative">
                                 <div className="flex flex-col lg:flex-row gap-3">
@@ -664,13 +668,13 @@ export default function OrdersPage() {
                                                 >
                                                     <Card className={cn(
                                                         "group overflow-hidden border-border/40 transition-all duration-300 relative",
-                                                        isActive ? "ring-1 ring-primary/20 shadow-lg shadow-primary/5 bg-gradient-to-br from-card to-primary/5" : "hover:border-primary/20 hover:shadow-md bg-card/60 backdrop-blur-sm"
+                                                        isActive ? "ring-1 ring-primary/20 shadow-lg shadow-primary/5 bg-linear-to-br from-card to-primary/5" : "hover:border-primary/20 hover:shadow-md bg-card/60 backdrop-blur-sm"
                                                     )}>
                                                         {/* Visual Status Bar - Refined */}
                                                         {isActive && (
                                                             <div className="absolute top-0 left-0 right-0 h-1 bg-muted/20 z-10">
                                                                 <div
-                                                                    className={cn("h-full bg-gradient-to-r skew-x-12", config.gradient)}
+                                                                    className={cn("h-full bg-linear-to-r skew-x-12", config.gradient)}
                                                                     style={{
                                                                         width: config.label === 'Order Placed' ? '30%' : '70%',
                                                                         boxShadow: '0 0 10px rgba(0,0,0,0.1)'
@@ -875,7 +879,7 @@ export default function OrdersPage() {
                                 className="w-full max-w-md"
                             >
                                 <Card className="border-border/60 shadow-2xl bg-card/95 backdrop-blur-xl overflow-hidden">
-                                    <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-red-500 to-rose-500" />
+                                    <div className="absolute top-0 left-0 w-full h-1 bg-linear-to-r from-red-500 to-rose-500" />
                                     <div className="p-6 text-center">
                                         <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center mx-auto mb-6 text-red-500 shadow-inner">
                                             <XCircle className="w-8 h-8" />
@@ -892,7 +896,7 @@ export default function OrdersPage() {
                                             <Button
                                                 variant="destructive"
                                                 onClick={handleCancel}
-                                                className="h-12 rounded-xl shadow-lg shadow-red-500/20 bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 border-0"
+                                                className="h-12 rounded-xl shadow-lg shadow-red-500/20 bg-linear-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 border-0"
                                             >
                                                 {cancellingOrderId ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Yes, Cancel'}
                                             </Button>

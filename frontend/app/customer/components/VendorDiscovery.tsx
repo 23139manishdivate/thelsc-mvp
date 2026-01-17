@@ -26,7 +26,7 @@ export default function VendorDiscovery() {
     const [showMenuModal, setShowMenuModal] = useState(false);
     const [showConfirmDefaultModal, setShowConfirmDefaultModal] = useState(false);
     const [pendingVendor, setPendingVendor] = useState<Vendor | null>(null);
-    const { items, addItem, updateQuantity, removeItem, totalItems } = useCart();
+    const { items, addItem, updateQuantity, totalItems } = useCart();
 
 
     // Only load data after user is synced to backend
@@ -78,8 +78,8 @@ export default function VendorDiscovery() {
             if (Array.isArray(data) && data.length === 0) {
                 setError('No vendors found for this pincode.');
             }
-        } catch (error: any) {
-            console.error('Error loading vendors:', error.message || 'Unknown error');
+        } catch (error: unknown) {
+            console.error('Error loading vendors:', error instanceof Error ? error.message : 'Unknown error');
             setError('Failed to load vendors. Please try again.');
             // Bug 3: Clear vendors on error to prevent stale data
             setVendors([]);
@@ -99,11 +99,11 @@ export default function VendorDiscovery() {
             setShowConfirmDefaultModal(false);
             setPendingVendor(null);
             alert('Default vendor set successfully!');
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error('Error setting default vendor:', error);
 
             // Extract error message from response
-            const errorMessage = error.response?.data?.detail || 'Failed to set default vendor';
+            const errorMessage = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail || 'Failed to set default vendor';
 
             // Show user-friendly error
             alert(errorMessage);
@@ -142,12 +142,12 @@ export default function VendorDiscovery() {
         <div className="space-y-6">
             {/* Default Vendor Section */}
             {defaultVendor && (
-                <Card className="bg-zinc-900 border border-emerald-500/20 shadow-xl">
+                <Card className="bg-[hsl(var(--card))] dark:bg-[hsl(var(--muted))] border border-[hsl(var(--primary))]/20 shadow-xl">
                     <CardHeader>
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
-                                <Star className="w-5 h-5 text-emerald-500 fill-emerald-500" />
-                                <CardTitle className="text-emerald-500">Default Vendor</CardTitle>
+                                <Star className="w-5 h-5 text-[hsl(var(--primary))] fill-[hsl(var(--primary))]" />
+                                <CardTitle className="text-[hsl(var(--primary))]">Default Vendor</CardTitle>
                             </div>
                             {lockStatus && lockStatus.has_default_vendor && (
                                 <div className="flex items-center gap-2">
@@ -157,7 +157,7 @@ export default function VendorDiscovery() {
                                             <span>Locked</span>
                                         </div>
                                     ) : (
-                                        <div className="flex items-center gap-1 text-sm text-emerald-500 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
+                                        <div className="flex items-center gap-1 text-sm text-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10 px-2.5 py-1 rounded-full border border-[hsl(var(--primary))]/20">
                                             <Unlock className="w-3.5 h-3.5" />
                                             <span>Unlocked</span>
                                         </div>
@@ -170,17 +170,17 @@ export default function VendorDiscovery() {
                         <div className="space-y-4">
                             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
                                 <div className="flex-1">
-                                    <h3 className="text-2xl font-bold text-white tracking-tight">
+                                    <h3 className="text-2xl font-bold text-[hsl(var(--foreground))] tracking-tight">
                                         {defaultVendor.business_name || 'Unnamed Kitchen'}
                                     </h3>
-                                    <p className="text-sm text-zinc-400 mt-1 flex items-center gap-1">
-                                        <MapPin className="w-4 h-4 flex-shrink-0" />
-                                        <span className="break-words">{defaultVendor.address || 'Address not set'}</span>
+                                    <p className="text-sm text-[hsl(var(--muted-foreground))] mt-1 flex items-center gap-1">
+                                        <MapPin className="w-4 h-4 shrink-0" />
+                                        <span className="wrap-break-word">{defaultVendor.address || 'Address not set'}</span>
                                     </p>
                                 </div>
                                 <Button
                                     onClick={() => handleViewMenu(defaultVendor)}
-                                    className="w-full sm:w-auto rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg hover:shadow-emerald-500/20 transition-all duration-200 border-0 font-semibold"
+                                    className="w-full sm:w-auto rounded-xl bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))]/90 text-[hsl(var(--primary-foreground))] shadow-lg hover:shadow-[hsl(var(--primary))]/20 transition-all duration-200 border-0 font-semibold"
                                 >
                                     View Menu
                                 </Button>
@@ -188,30 +188,30 @@ export default function VendorDiscovery() {
 
                             {/* Order Progress Indicator */}
                             {lockStatus && lockStatus.has_default_vendor && (
-                                <div className="mt-6 pt-4 border-t border-white/5">
+                                <div className="mt-6 pt-4 border-t border-[hsl(var(--border))]">
                                     <div className="flex items-center justify-between mb-3">
-                                        <span className="text-sm font-medium text-zinc-300">
+                                        <span className="text-sm font-medium text-[hsl(var(--foreground))]">
                                             Monthly Progress
                                         </span>
-                                        <span className="text-sm font-semibold text-emerald-400">
-                                            {lockStatus.monthly_order_count} <span className="text-zinc-600">/</span> 21
+                                        <span className="text-sm font-semibold text-[hsl(var(--primary))]">
+                                            {lockStatus.monthly_order_count} <span className="text-[hsl(var(--muted-foreground))]">/</span> 21
                                         </span>
                                     </div>
 
                                     {/* Progress Bar */}
-                                    <div className="w-full bg-zinc-800 rounded-full h-1.5 mb-3 overflow-hidden">
+                                    <div className="w-full bg-[hsl(var(--muted))] rounded-full h-1.5 mb-3 overflow-hidden">
                                         <div
-                                            className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.3)] transition-all duration-500 ease-out"
+                                            className="h-full rounded-full bg-linear-to-r from-[hsl(var(--primary))] to-[hsl(var(--primary))]/70 shadow-[0_0_8px_hsl(var(--primary)/0.3)] transition-all duration-500 ease-out"
                                             style={{ width: `${Math.min((lockStatus.monthly_order_count / 21) * 100, 100)}%` }}
                                         />
                                     </div>
 
                                     {lockStatus.is_locked ? (
-                                        <p className="text-xs text-zinc-400 font-medium">
+                                        <p className="text-xs text-[hsl(var(--muted-foreground))] font-medium">
                                             {lockStatus.orders_remaining} more {lockStatus.orders_remaining === 1 ? 'order' : 'orders'} needed to change vendor
                                         </p>
                                     ) : (
-                                        <p className="text-xs text-emerald-400 font-medium">
+                                        <p className="text-xs text-[hsl(var(--primary))] font-medium">
                                             Vendor change unlocked
                                         </p>
                                     )}
@@ -227,7 +227,7 @@ export default function VendorDiscovery() {
                 <CardHeader>
                     <div className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-4">
                         <CardTitle>Find Vendors</CardTitle>
-                        <CardDescription className="!mt-0">
+                        <CardDescription className="mt-0!">
                             Search for vendors by entering your area pincode
                         </CardDescription>
                     </div>
@@ -296,7 +296,7 @@ export default function VendorDiscovery() {
                                         <Button
                                             size="sm"
                                             onClick={() => handleViewMenu(vendor)}
-                                            className="flex-1 rounded-xl bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--primary))]/80 hover:to-[hsl(var(--primary))] text-white shadow-md hover:shadow-lg transition-all duration-200 border-0 font-semibold"
+                                            className="flex-1 rounded-xl bg-linear-to-r from-[hsl(var(--primary))] to-[hsl(var(--primary))]/80 hover:to-[hsl(var(--primary))] text-white shadow-md hover:shadow-lg transition-all duration-200 border-0 font-semibold"
                                         >
                                             View Menu
                                         </Button>
@@ -383,7 +383,7 @@ export default function VendorDiscovery() {
                                                 >
                                                     <Minus className="w-4 h-4" />
                                                 </Button>
-                                                <span className="font-semibold min-w-[2rem] text-center">
+                                                <span className="font-semibold min-w-8 text-center">
                                                     {quantity}
                                                 </span>
                                                 <Button
