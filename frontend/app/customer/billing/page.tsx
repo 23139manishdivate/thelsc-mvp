@@ -7,22 +7,17 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import Layout from '@/components/Layout';
 import Button from '@/components/ui/button';
 import {
-    Receipt,
     Package,
     Calendar,
-    Utensils,
-    IndianRupee,
-    BarChart3,
+    Receipt,
     PieChart as PieChartIcon,
     TrendingUp,
     Store,
     ArrowUpRight,
     ArrowDownRight,
     Wallet,
-    Download,
-    Filter
+    type LucideIcon,
 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import {
     PieChart,
     Pie,
@@ -36,18 +31,29 @@ import {
     ResponsiveContainer
 } from 'recharts';
 import { useAuth } from '@/contexts/AuthContext';
-import { motion, AnimatePresence } from 'framer-motion';
-import { format, subDays, isWithinInterval, startOfMonth, endOfMonth, startOfWeek, endOfWeek } from 'date-fns';
+import { motion } from 'framer-motion';
+import { format, isWithinInterval, startOfMonth, endOfMonth, startOfWeek, endOfWeek } from 'date-fns';
 import { cn } from '@/lib/utils'; // Assuming you have a utility for merging classes
 
 // --- Types & Interfaces ---
 
 type TimeRange = 'all' | 'month' | 'week';
 
-interface DailySpend {
-    date: string;
-    amount: number;
-    timestamp: number;
+interface OrderItem {
+    quantity: number;
+    item_name?: string;
+    menu_item?: {
+        item_name: string;
+    };
+}
+
+interface Order {
+    id: string;
+    vendor_name?: string;
+    items: OrderItem[];
+    order_date: string;
+    meal_type: string;
+    total_amount: number | string;
 }
 
 interface ChartData {
@@ -75,7 +81,7 @@ const StatCard = ({
     title: string;
     value: string;
     subtitle?: string;
-    icon: any;
+    icon: LucideIcon;
     trend?: 'up' | 'down';
     trendValue?: string;
     delay?: number;
@@ -87,7 +93,7 @@ const StatCard = ({
         transition={{ duration: 0.4, delay }}
         className="relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/50 backdrop-blur-xl p-4 sm:p-5 hover:bg-zinc-800/50 transition-colors group"
     >
-        <div className={`absolute inset-0 bg-gradient-to-br ${gradient} opacity-5 group-hover:opacity-10 transition-opacity`} />
+        <div className={`absolute inset-0 bg-linear-to-br ${gradient} opacity-5 group-hover:opacity-10 transition-opacity`} />
         <div className="relative flex justify-between items-start">
             <div>
                 <p className="text-sm font-medium text-zinc-400 mb-1.5">{title}</p>
@@ -110,7 +116,7 @@ const StatCard = ({
     </motion.div>
 );
 
-const TransactionRow = ({ order, delay }: { order: any; delay: number }) => (
+const TransactionRow = ({ order, delay }: { order: Order; delay: number }) => (
     <motion.div
         initial={{ opacity: 0, x: -10 }}
         animate={{ opacity: 1, x: 0 }}
@@ -126,7 +132,7 @@ const TransactionRow = ({ order, delay }: { order: any; delay: number }) => (
                     <h4 className="font-semibold text-white/90">{order.vendor_name || 'Vendor'}</h4>
                     <span className="hidden sm:inline text-zinc-600">•</span>
                     <span className="text-sm text-zinc-400 truncate max-w-[200px]">
-                        {order.items.map((i: any) => `${i.quantity}x ${i.item_name || i.menu_item?.item_name || 'Item'}`).join(', ')}
+                        {order.items.map((i: OrderItem) => `${i.quantity}x ${i.item_name || i.menu_item?.item_name || 'Item'}`).join(', ')}
                     </span>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-zinc-500 mt-1">
@@ -166,9 +172,9 @@ export default function BillingPage() {
         try {
             const data = await api.customer.getBilling();
             setBilling(data);
-        } catch (err: any) {
+        } catch (err: unknown) {
             console.error('Failed to load billing:', err);
-            setError(err?.message || 'Failed to load billing data');
+            setError(err instanceof Error ? err.message : 'Failed to load billing data');
         } finally {
             setIsLoading(false);
         }
@@ -182,7 +188,7 @@ export default function BillingPage() {
     const stats: ChartData | null = useMemo(() => {
         if (!billing?.vendor_groups) return null;
 
-        let allOrders: any[] = [];
+        let allOrders: Order[] = [];
         billing.vendor_groups.forEach(vg => {
             const ordersWithVendor = vg.orders.map(o => ({ ...o, vendor_name: vg.vendor_name }));
             allOrders = [...allOrders, ...ordersWithVendor];
@@ -197,20 +203,33 @@ export default function BillingPage() {
         }
 
         // 1. Spending Trend
-        const spendingMap = new Map<string, number>();
+        const spendingMap = new Map<string, { amount: number; timestamp: number }>();
         allOrders.forEach(o => {
-            const dateKey = format(new Date(o.order_date), 'MMM d');
-            spendingMap.set(dateKey, (spendingMap.get(dateKey) || 0) + Number(o.total_amount));
+            const orderDate = new Date(o.order_date);
+            const dateKey = format(orderDate, 'MMM d');
+            const existing = spendingMap.get(dateKey);
+            if (existing) {
+                spendingMap.set(dateKey, {
+                    amount: existing.amount + Number(o.total_amount),
+                    timestamp: Math.min(existing.timestamp, orderDate.getTime()) // Keep earliest timestamp for same date
+                });
+            } else {
+                spendingMap.set(dateKey, {
+                    amount: Number(o.total_amount),
+                    timestamp: orderDate.getTime()
+                });
+            }
         });
-        // Sort keys accurately by timestamp if possible, here approximation by creating new objects
+        // Sort by actual timestamp for correct chronological order
         const spendingTrend = Array.from(spendingMap.entries())
-            .map(([date, amount]) => ({
+            .map(([date, data]) => ({
                 date,
-                fullDate: date, // Simplified
-                amount: Number(amount.toFixed(2))
+                fullDate: date,
+                amount: Number(data.amount.toFixed(2)),
+                timestamp: data.timestamp
             }))
-            // Simple sort logic: actual implementation might need real dates
-            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()); // Note: this sort might be buggy for cross-month dates if only using "MMM d", but good enough for MVP visualization usually.
+            .sort((a, b) => a.timestamp - b.timestamp) // Sort by actual timestamp
+            .map(({ date, fullDate, amount }) => ({ date, fullDate, amount })); // Remove timestamp from final data
 
 
         // 2. Vendor Distribution
@@ -257,7 +276,7 @@ export default function BillingPage() {
     // Flatten orders for list display
     const flatOrders = useMemo(() => {
         if (!billing?.vendor_groups) return [];
-        let orders: any[] = [];
+        let orders: Order[] = [];
         billing.vendor_groups.forEach(vg => {
             orders = [...orders, ...vg.orders.map(o => ({ ...o, vendor_name: vg.vendor_name }))];
         });
@@ -316,7 +335,7 @@ export default function BillingPage() {
                 {/* Header & Controls */}
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
                     <div>
-                        <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-white mb-2 font-[var(--font-display)]">
+                        <h1 className="text-2xl sm:text-3xl md:text-4xl tracking-tight text-white mb-2 font-(--font-display)">
                             Financial Overview
                         </h1>
                         <p className="text-zinc-400 leading-relaxed">
@@ -428,7 +447,7 @@ export default function BillingPage() {
                                             boxShadow: '0 10px 40px -10px rgba(0,0,0,0.5)'
                                         }}
                                         itemStyle={{ color: '#fff' }}
-                                        formatter={(value: any) => [`₹${value}`, 'Spent']}
+                                        formatter={(value: number) => [`₹${value}`, 'Spent']}
                                         labelStyle={{ color: '#a1a1aa', marginBottom: '4px' }}
                                         cursor={{ stroke: '#ffffff20', strokeWidth: 2 }}
                                     />
@@ -482,7 +501,7 @@ export default function BillingPage() {
                                             borderRadius: '12px'
                                         }}
                                         itemStyle={{ color: '#fff' }}
-                                        formatter={(value: any) => [`₹${value}`, 'Total']}
+                                        formatter={(value: number) => [`₹${value}`, 'Total']}
                                     />
                                 </PieChart>
                             </ResponsiveContainer>
