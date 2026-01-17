@@ -16,7 +16,6 @@ import type {
     Vendor,
     MenuItem,
     Order,
-    CustomerProfile,
     VendorCustomer,
     VendorDashboardStats,
     Notification,

@@ -59,7 +59,7 @@ export async function subscribeToPushNotifications(
         const { api } = await import('./api');
         const response = await api.push.getVapidPublicKey();
         vapidPublicKey = response.public_key;
-      } catch (error) {
+      } catch {
         console.warn(
           '[Push] VAPID public key not configured. Set NEXT_PUBLIC_VAPID_PUBLIC_KEY environment variable or configure backend.'
         );

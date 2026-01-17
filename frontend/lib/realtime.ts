@@ -5,17 +5,13 @@
  * Falls back to polling when SSE is not available or disconnects.
  */
 
-import { api } from './api';
+
 
 // Connection states
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'error';
 
 // Event types from server
-interface SSEEvent {
-    type: string;
-    data: unknown;
-    timestamp: string;
-}
+
 
 interface NotificationEvent {
     id: string;
@@ -292,9 +288,9 @@ export const realtimeManager = new RealtimeManager();
 
 // Helper hook for React components
 export function useRealtimeNotifications(
-    onNotification: NotificationHandler,
-    deps: React.DependencyList = []
+    onNotification: NotificationHandler
 ): ConnectionState {
+    void onNotification;
     // This is a placeholder that should be used with React's useEffect
     // The actual implementation should be in the NotificationContext
     return 'disconnected';
