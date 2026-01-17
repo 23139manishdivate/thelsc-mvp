@@ -117,6 +117,9 @@ def verify_clerk_token(token: str) -> Dict[str, Any]:
             }
         )
         
+        # Log successful verification details in production for now
+        # logger.info(f"Token verified! Issuer: {payload.get('iss')}, Expected: {CLERK_ISSUER}")
+        
         azp = payload.get("azp")
         if azp and AUTHORIZED_PARTIES and azp not in AUTHORIZED_PARTIES:
             logger.warning(f"Invalid azp claim: {azp}. Expected one of: {AUTHORIZED_PARTIES}")
