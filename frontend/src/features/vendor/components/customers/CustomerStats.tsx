@@ -1,7 +1,5 @@
 'use client';
 
-import React from 'react';
-import { Star } from 'lucide-react';
 import type { VendorCustomerDirectoryItem } from '@/src/types';
 
 interface CustomerStatsProps {
