@@ -55,7 +55,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                             <div className="p-2 rounded-xl bg-[hsl(var(--primary))]/10 group-hover:bg-[hsl(var(--primary))]/20 transition-colors">
                                 <UtensilsCrossed className="w-5 h-5 text-[hsl(var(--primary))]" />
                             </div>
-                            <span className="font-[var(--font-display)] font-bold text-xl tracking-tight text-[hsl(var(--primary))]">TheLSC</span>
+                            <span className="font-(--font-display) text-xl tracking-tight text-[hsl(var(--primary))]">TheLSC</span>
                         </Link>
 
                         {/* Desktop Navigation */}
@@ -96,7 +96,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                                                     <div className="flex items-center justify-center w-9 h-9 rounded-full bg-[hsl(var(--primary))]/10 text-[hsl(var(--primary))]">
                                                         {role === 'vendor' ? <ChefHat className="w-4 h-4" /> : <User className="w-4 h-4" />}
                                                     </div>
-                                                    <div className="flex flex-col items-start hidden xl:flex">
+                                                    <div className="flex flex-col items-start xl:flex">
                                                         <span className="text-sm font-semibold text-[hsl(var(--foreground))] leading-none mb-1">
                                                             {user?.name || 'User'}
                                                         </span>
@@ -133,7 +133,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                         {/* Mobile Actions */}
                         <div className="flex lg:hidden items-center gap-3">
                             {isAuthenticated && <NotificationBell />}
-                            <MobileNavTrigger onClick={() => setMobileNavOpen(true)} />
+                            <MobileNavTrigger onClick={() => setMobileNavOpen(true)} isOpen={mobileNavOpen} />
                         </div>
                     </div>
                 </div>

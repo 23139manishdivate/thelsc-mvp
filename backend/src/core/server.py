@@ -1,0 +1,295 @@
+"""
+FastAPI Application Server
+
+This is the main application server. It has been moved from backend/app/main.py 
+to backend/src/core/server.py as part of the architectural refactoring.
+
+All routers are now imported directly from src/modules/ instead of app/routers/.
+"""
+
+# Load environment variables FIRST, before any other imports
+from dotenv import load_dotenv
+load_dotenv()
+
+from fastapi import FastAPI, Depends, Request
+from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+import os
+import logging
+import sys
+import traceback
+import uuid
+from datetime import datetime
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+
+from src.core.database import engine, Base, get_db, AsyncSessionLocal
+from src.core.config import ALGORITHM
+
+# Import routers directly from modules (COMPLETED MIGRATION)
+from src.modules.auth.router import router as auth_router
+from src.modules.vendor.router import router as vendor_router
+from src.modules.customer.router import router as customer_router
+from src.modules.notifications.api.notification_router import router as notifications_router
+from src.modules.notifications.api.push_router import router as push_router
+from src.modules.users.router import router as users_router
+from src.modules.realtime.router import router as realtime_router
+
+# Configure logging
+log_level = logging.INFO
+log_format = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+logging.basicConfig(
+    level=log_level,
+    format=log_format,
+    handlers=[
+        logging.StreamHandler(sys.stdout)
+    ]
+)
+
+logging.getLogger("aiosqlite").setLevel(logging.WARNING)
+logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
+
+logger = logging.getLogger(__name__)
+
+# Environment detection
+IS_PRODUCTION = os.getenv("ENVIRONMENT", "development").lower() == "production"
+
+app = FastAPI(
+    title="Tiffin Management System",
+    description="Backend API for Tiffin Management MVP",
+    version="1.0.0",
+    docs_url=None if IS_PRODUCTION else "/docs",
+    redoc_url=None if IS_PRODUCTION else "/redoc",
+)
+
+# CORS middleware
+allowed_origins_str = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
+allowed_origins = [origin.strip() for origin in allowed_origins_str.split(",")]
+cors_origins = allowed_origins
+
+if not IS_PRODUCTION:
+    cors_origins = ["*"]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_credentials=True if IS_PRODUCTION else False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["*"]
+)
+
+# Include routers - NOW IMPORTING DIRECTLY FROM MODULES
+app.include_router(auth_router)
+app.include_router(vendor_router)
+app.include_router(customer_router)
+app.include_router(notifications_router)
+app.include_router(push_router)
+app.include_router(users_router)
+app.include_router(realtime_router)
+
+# Optional: Scheduled Notifications
+try:
+    from src.modules.notifications.api import scheduled_notifications_router
+    app.include_router(scheduled_notifications_router.router)
+except ImportError as e:
+    logger.warning(f"Could not load scheduled notifications router: {e}")
+
+
+# ===== GLOBAL EXCEPTION HANDLERS =====
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    request_id = str(uuid.uuid4())[:8]
+    logger.warning(
+        f"[{request_id}] HTTP {exc.status_code} - {request.method} {request.url.path} - {exc.detail}"
+    )
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "error": True,
+            "message": exc.detail,
+            "status_code": exc.status_code,
+            "request_id": request_id,
+        },
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    request_id = str(uuid.uuid4())[:8]
+    errors = []
+    for error in exc.errors():
+        field = ".".join(str(loc) for loc in error["loc"])
+        errors.append({
+            "field": field,
+            "message": error["msg"],
+            "type": error["type"],
+        })
+    logger.warning(
+        f"[{request_id}] Validation Error - {request.method} {request.url.path} - {errors}"
+    )
+    return JSONResponse(
+        status_code=422,
+        content={
+            "error": True,
+            "message": "Validation failed",
+            "errors": errors,
+            "request_id": request_id,
+        },
+    )
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    request_id = str(uuid.uuid4())[:8]
+    logger.error(
+        f"[{request_id}] UNHANDLED EXCEPTION - {request.method} {request.url.path}\n"
+        f"Exception Type: {type(exc).__name__}\n"
+        f"Exception Message: {str(exc)}\n"
+        f"Traceback:\n{traceback.format_exc()}"
+    )
+    if IS_PRODUCTION:
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": True,
+                "message": "An internal server error occurred. Please try again later.",
+                "request_id": request_id,
+            },
+        )
+    else:
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": True,
+                "message": str(exc),
+                "exception_type": type(exc).__name__,
+                "request_id": request_id,
+                "traceback": traceback.format_exc().split("\n"),
+            },
+        )
+
+
+@app.get("/")
+async def root():
+    return {
+        "message": "Welcome to Tiffin Management System API",
+        "version": "1.0.0",
+        "docs": "/docs"
+    }
+
+
+@app.get("/health")
+async def health_check():
+    return {"status": "healthy", "timestamp": datetime.utcnow().isoformat()}
+
+
+@app.get("/health/deep")
+async def deep_health_check():
+    db_status = "unknown"
+    db_latency_ms = None
+    try:
+        start_time = datetime.utcnow()
+        async with AsyncSessionLocal() as session:
+            result = await session.execute(text("SELECT 1"))
+            result.scalar()
+        end_time = datetime.utcnow()
+        db_latency_ms = (end_time - start_time).total_seconds() * 1000
+        db_status = "connected"
+    except Exception as e:
+        db_status = f"error: {str(e)}"
+        logger.error(f"Database health check failed: {e}")
+    return {
+        "status": "healthy" if db_status == "connected" else "degraded",
+        "timestamp": datetime.utcnow().isoformat(),
+        "database": {
+            "status": db_status,
+            "latency_ms": round(db_latency_ms, 2) if db_latency_ms else None
+        }
+    }
+
+
+@app.get("/ping")
+async def ping():
+    return "pong"
+
+
+@app.on_event("startup")
+async def startup():
+    import asyncio
+    logger.info("Starting up application...")
+    max_retries = 3
+    retry_delays = [5, 15, 30]
+    db_connected = False
+    last_error = None
+    for attempt in range(max_retries):
+        try:
+            logger.info(f"Database connection attempt {attempt + 1}/{max_retries}...")
+            async with AsyncSessionLocal() as session:
+                await session.execute(text("SELECT 1"))
+            logger.info("Database connection test successful")
+            db_connected = True
+            from src.core.database import DATABASE_URL
+            if "sqlite" in DATABASE_URL:
+                async with AsyncSessionLocal() as session:
+                    await session.execute(text("PRAGMA journal_mode=WAL"))
+                    await session.execute(text("PRAGMA synchronous=NORMAL"))
+                    await session.execute(text("PRAGMA cache_size=-64000"))
+                    await session.execute(text("PRAGMA mmap_size=268435456"))
+                    await session.execute(text("PRAGMA temp_store=MEMORY"))
+                    await session.commit()
+                logger.info("SQLite PRAGMA optimizations applied")
+            break
+        except Exception as e:
+            last_error = e
+            if attempt < max_retries - 1:
+                delay = retry_delays[attempt]
+                logger.warning(f"Database connection attempt {attempt + 1} failed: {str(e)[:100]}. Retrying in {delay} seconds...")
+                await asyncio.sleep(delay)
+            else:
+                logger.error(f"CRITICAL: Failed to connect to database after {max_retries} attempts! Error: {str(e)}")
+    
+    if not db_connected and IS_PRODUCTION:
+        raise RuntimeError(f"Application cannot start without database connection. Last error: {last_error}")
+    
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        logger.info("Database tables initialized successfully")
+    except Exception as e:
+        logger.warning(f"Could not create database tables: {e}")
+        if IS_PRODUCTION:
+            logger.warning("Continuing startup")
+    
+    logger.info(f"Application started in {'PRODUCTION' if IS_PRODUCTION else 'DEVELOPMENT'} mode")
+    
+    enable_scheduler = os.getenv("ENABLE_NOTIFICATION_SCHEDULER", "true").lower() == "true"
+    if enable_scheduler:
+        try:
+            from src.modules.notifications.services.scheduled_notifications import start_scheduler
+            await start_scheduler()
+            logger.info("Scheduled notification service started")
+        except Exception as e:
+            logger.warning(f"Could not start notification scheduler: {e}")
+
+
+@app.on_event("shutdown")
+async def shutdown():
+    logger.info("Shutting down application...")
+    try:
+        from src.modules.notifications.services.scheduled_notifications import stop_scheduler
+        await stop_scheduler()
+        logger.info("Scheduled notification service stopped")
+    except Exception as e:
+        logger.warning(f"Could not stop notification scheduler: {e}")
+    try:
+        from src.modules.realtime.services.redis_pubsub import close_redis
+        await close_redis()
+        logger.info("Redis connections closed")
+    except Exception as e:
+        logger.warning(f"Could not close Redis: {e}")
+    await engine.dispose()
+    logger.info("Database connections closed")

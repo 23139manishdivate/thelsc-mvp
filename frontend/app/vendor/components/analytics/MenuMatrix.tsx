@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ScatterChart, Scatter, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LabelList, ReferenceLine, Label } from 'recharts';
+import { ScatterChart, Scatter, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, ReferenceLine, Label } from 'recharts';
 import api from '@/lib/api';
 import { MenuMatrixItem } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -128,7 +128,7 @@ export default function MenuMatrix() {
                     <SheetHeader>
                         <SheetTitle>Understanding Menu Engineering</SheetTitle>
                         <SheetDescription>
-                            This matrix analyzes your menu items by comparing them against your store's average popularity (sales volume) and profitability (price).
+                            This matrix analyzes your menu items by comparing them against your store&apos;s average popularity (sales volume) and profitability (price).
                         </SheetDescription>
                     </SheetHeader>
 

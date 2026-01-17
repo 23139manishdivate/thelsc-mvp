@@ -51,7 +51,7 @@ export default function LoginPage() {
     }
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))] px-4 py-12">
+        <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))] px-4 py-12">
             <div className="animate-fade-in w-full flex justify-center">
                 <AuthSplitLayout
                     title={isVendor ? "Vendor Portal" : "Welcome Back"}
@@ -62,12 +62,12 @@ export default function LoginPage() {
                         <h2 className="text-3xl md:text-5xl font-bold font-display leading-tight text-white tracking-tight drop-shadow-sm">
                             {isVendor ? (
                                 <>
-                                    Grow your <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-amber-300 animate-pulse-slow">Business</span>,<br />
+                                    Grow your <span className="text-transparent bg-clip-text bg-linear-to-br from-emerald-300 to-amber-300 animate-pulse-slow">Business</span>,<br />
                                     with TheLSC.
                                 </>
                             ) : (
                                 <>
-                                    Authentic <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-amber-300 animate-pulse-slow">Flavors</span>,<br />
+                                    Authentic <span className="text-transparent bg-clip-text bg-linear-to-br from-emerald-300 to-amber-300 animate-pulse-slow">Flavors</span>,<br />
                                     Delivered.
                                 </>
                             )}

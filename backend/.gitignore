@@ -47,6 +47,11 @@ Thumbs.db
 # Logs
 *.log
 
+# Artifacts
+artifacts/
+tiffin.db-shm
+tiffin.db-wal
+
 
 
 

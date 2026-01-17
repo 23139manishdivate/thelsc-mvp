@@ -7,8 +7,7 @@ import Link from 'next/link';
 import { OTPInput } from './OTPInput';
 import Input from '@/components/ui/input';
 import Button from '@/components/ui/button';
-import { Mail, ArrowLeft, Loader2, Info } from 'lucide-react';
-import { cn } from '@/lib/utils'; // Make sure cn is imported if not already
+import { Mail, ArrowLeft, Loader2 } from 'lucide-react';
 
 const GoogleIcon = (props: React.SVGProps<SVGSVGElement>) => (
     <svg viewBox="0 0 24 24" {...props}>
@@ -183,19 +182,20 @@ export function SignInForm({ redirectTo, role = 'customer' }: SignInFormProps) {
                 console.log('Additional verification needed:', signInAttempt);
                 setError('Additional verification required. Please contact support.');
             }
-        } catch (err: any) {
+        } catch (err: unknown) {
             // These are expected user validation errors, not system errors
             // Use console.warn instead of console.error to reduce noise
-            if (err.errors?.[0]?.code === 'form_code_incorrect') {
+            const clerkError = err as { errors?: { code?: string; message?: string }[] };
+            if (clerkError.errors?.[0]?.code === 'form_code_incorrect') {
                 setError('Incorrect code. Please try again.');
                 setOtp(''); // Clear the OTP input
-            } else if (err.errors?.[0]?.code === 'verification_expired') {
+            } else if (clerkError.errors?.[0]?.code === 'verification_expired') {
                 setError('Code expired. Please request a new one.');
                 setStep('email');
                 setOtp('');
-            } else if (err.errors?.[0]?.message) {
-                console.warn('OTP verification failed:', err.errors[0].message);
-                setError(err.errors[0].message);
+            } else if (clerkError.errors?.[0]?.message) {
+                console.warn('OTP verification failed:', clerkError.errors[0].message);
+                setError(clerkError.errors[0].message);
             } else {
                 console.error('Unexpected error verifying OTP:', err);
                 setError('Verification failed. Please try again.');
@@ -203,7 +203,7 @@ export function SignInForm({ redirectTo, role = 'customer' }: SignInFormProps) {
         } finally {
             setIsLoading(false);
         }
-    }, [isLoaded, signIn, setActive, router, redirectTo]);
+    }, [isLoaded, signIn, setActive, router, redirectTo, role]);
 
     // Handle OTP input change
     const handleOTPChange = (value: string) => {

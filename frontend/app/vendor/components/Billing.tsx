@@ -5,7 +5,7 @@ import type { Order } from '@/lib/types';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import Badge, { getOrderStatusBadge } from '@/components/ui/badge';
+import { getOrderStatusBadge } from '@/components/ui/badge';
 import { DollarSign, ShoppingBag, TrendingUp, Calendar } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -19,24 +19,6 @@ export default function Billing() {
         totalOrders: 0,
         avgOrderValue: 0
     });
-
-    useEffect(() => {
-        loadData();
-    }, [filter]);
-
-    const loadData = async () => {
-        setIsLoading(true);
-        try {
-            const { startDate, endDate } = getDateRange(filter);
-            const data = await api.vendor.getOrders(undefined, startDate, endDate);
-            setOrders(data);
-            calculateStats(data);
-        } catch (error) {
-            console.error('Error loading billing data:', error);
-        } finally {
-            setIsLoading(false);
-        }
-    };
 
     const getDateRange = (filterType: string) => {
         const endDate = getISTDateString();
@@ -67,6 +49,27 @@ export default function Billing() {
         });
     };
 
+    const loadData = React.useCallback(async () => {
+        if (!isSynced) return;
+        setIsLoading(true);
+        try {
+            const { startDate, endDate } = getDateRange(filter);
+            const data = await api.vendor.getOrders(undefined, startDate, endDate);
+            setOrders(data);
+            calculateStats(data);
+        } catch (error) {
+            console.error('Error loading billing data:', error);
+        } finally {
+            setIsLoading(false);
+        }
+    }, [filter, isSynced]);
+
+    useEffect(() => {
+        if (isSynced) {
+            loadData();
+        }
+    }, [loadData, isSynced]);
+
     const formatCurrency = (amount: number) => {
         return new Intl.NumberFormat('en-IN', {
             style: 'currency',
@@ -85,7 +88,7 @@ export default function Billing() {
                 </div>
                 <div className="flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-muted-foreground" />
-                    <Select value={filter} onValueChange={(v: any) => setFilter(v)}>
+                    <Select value={filter} onValueChange={(v: 'today' | '7days' | '30days') => setFilter(v)}>
                         <SelectTrigger className="w-[180px]">
                             <SelectValue placeholder="Select period" />
                         </SelectTrigger>
@@ -143,6 +146,54 @@ export default function Billing() {
                     </CardContent>
                 </Card>
             </div>
+
+            {/* Recent Transactions Table */}
+            <Card>
+                <CardHeader>
+                    <CardTitle>Recent Transactions</CardTitle>
+                    <CardDescription>
+                        A list of your recent orders and their billing status.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Order ID</TableHead>
+                                <TableHead>Customer</TableHead>
+                                <TableHead>Date</TableHead>
+                                <TableHead>Status</TableHead>
+                                <TableHead className="text-right">Amount</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {isLoading ? (
+                                <TableRow>
+                                    <TableCell colSpan={5} className="text-center py-8">
+                                        Loading transactions...
+                                    </TableCell>
+                                </TableRow>
+                            ) : orders.length === 0 ? (
+                                <TableRow>
+                                    <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                                        No orders found for the selected period.
+                                    </TableCell>
+                                </TableRow>
+                            ) : (
+                                orders.slice(0, 10).map((order) => (
+                                    <TableRow key={order.id}>
+                                        <TableCell className="font-medium">#{order.id.slice(0, 8).toUpperCase()}</TableCell>
+                                        <TableCell>{order.customer_name || 'Unknown'}</TableCell>
+                                        <TableCell>{new Date(order.order_date).toLocaleDateString()}</TableCell>
+                                        <TableCell>{getOrderStatusBadge(order.status)}</TableCell>
+                                        <TableCell className="text-right">{formatCurrency(Number(order.total_amount || 0))}</TableCell>
+                                    </TableRow>
+                                ))
+                            )}
+                        </TableBody>
+                    </Table>
+                </CardContent>
+            </Card>
         </div>
     );
 }

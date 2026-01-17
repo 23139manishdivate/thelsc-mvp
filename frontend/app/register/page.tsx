@@ -43,7 +43,7 @@ export default function RegisterPage() {
     }
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))] px-4 py-12">
+        <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))] px-4 py-12">
             <div className="animate-fade-in w-full flex justify-center">
                 <AuthSplitLayout
                     title="Join TheLSC"
@@ -53,12 +53,12 @@ export default function RegisterPage() {
                         <h2 className="text-3xl md:text-5xl font-bold font-display leading-tight text-white tracking-tight drop-shadow-sm">
                             {defaultRole === 'vendor' ? (
                                 <>
-                                    Join our <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-amber-300 animate-pulse-slow">Chefs</span>,<br />
+                                    Join our <span className="text-transparent bg-clip-text bg-linear-to-r from-emerald-300 to-amber-300 animate-pulse-slow">Chefs</span>,<br />
                                     Share your Passion.
                                 </>
                             ) : (
                                 <>
-                                    Join the <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-amber-300 animate-pulse-slow">Community</span>,<br />
+                                    Join the <span className="text-transparent bg-clip-text bg-linear-to-r from-emerald-300 to-amber-300 animate-pulse-slow">Community</span>,<br />
                                     Start your Journey.
                                 </>
                             )}

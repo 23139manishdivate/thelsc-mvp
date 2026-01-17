@@ -77,7 +77,7 @@ export default function CustomerDashboard() {
         <Layout>
             <div className="max-w-7xl mx-auto">
                 <div className="mb-8">
-                    <h1 className="text-3xl font-bold text-[hsl(var(--foreground))] font-[var(--font-display)]">
+                    <h1 className="text-3xl text-[hsl(var(--foreground))] font-(--font-display)">
                         {t('customer.dashboard.title')}
                     </h1>
                     <p className="text-[hsl(var(--muted-foreground))] mt-1">

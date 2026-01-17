@@ -125,9 +125,18 @@ export default function RootLayout({
           <link rel="dns-prefetch" href="https://clerk.com" />
         </head>
         <body className={`${manrope.variable} ${spaceGrotesk.variable} ${GeistMono.variable} antialiased font-sans`} suppressHydrationWarning>
+          {/* Skip Link for Keyboard Accessibility */}
+          <a
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-100 focus:px-4 focus:py-2 focus:bg-[hsl(var(--primary))] focus:text-[hsl(var(--primary-foreground))] focus:rounded-md focus:text-sm focus:font-medium focus:shadow-lg focus:outline-none"
+          >
+            Skip to main content
+          </a>
           <Providers>
-            <main id="main-scroll-container" className="h-[100dvh] w-full overflow-y-auto overflow-x-hidden">
-              {children}
+            <main id="main-scroll-container" className="h-dvh w-full overflow-y-auto overflow-x-hidden">
+              <div id="main-content">
+                {children}
+              </div>
             </main>
             <Analytics />
             <SpeedInsights />

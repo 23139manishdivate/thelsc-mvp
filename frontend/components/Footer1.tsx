@@ -110,7 +110,7 @@ export const Footer1 = () => {
                     transform: `translate(-50%, -50%) scale(${0.9 + (scrollProgress * 0.1)})` // Scale up from center
                 }}
             >
-                <h1 className="text-[20vw] font-bold leading-none tracking-tighter bg-gradient-to-r from-[hsl(var(--primary))] via-[hsl(var(--secondary))] to-[hsl(var(--accent))] bg-clip-text text-transparent blur-sm whitespace-nowrap">
+                <h1 className="text-[20vw] font-bold leading-none tracking-tighter bg-linear-to-r from-[hsl(var(--primary))] via-[hsl(var(--secondary))] to-[hsl(var(--accent))] bg-clip-text text-transparent blur-sm whitespace-nowrap">
                     TheLSC
                 </h1>
             </div>
@@ -120,7 +120,7 @@ export const Footer1 = () => {
                     {/* Left Section - Brand Info */}
                     <div className="flex gap-8 flex-col items-start">
                         <div className="flex gap-4 flex-col">
-                            <h2 className="text-3xl md:text-5xl tracking-tighter max-w-xl font-bold text-left bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--secondary))] bg-clip-text text-transparent">
+                            <h2 className="text-3xl md:text-5xl tracking-tighter max-w-xl font-bold text-left bg-linear-to-r from-[hsl(var(--primary))] to-[hsl(var(--secondary))] bg-clip-text text-transparent">
                                 TheLSC
                             </h2>
                             <p className="text-lg max-w-lg leading-relaxed tracking-tight text-muted-foreground text-left">

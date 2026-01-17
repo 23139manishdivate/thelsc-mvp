@@ -143,7 +143,7 @@ export default function NotificationAnalyticsDashboard() {
             </div>
 
             {/* Info Card */}
-            <Card className="bg-gradient-to-r from-[hsl(var(--primary))]/10 to-[hsl(var(--primary))]/5 border-[hsl(var(--primary))]/20">
+            <Card className="bg-linear-to-r from-[hsl(var(--primary))]/10 to-[hsl(var(--primary))]/5 border-[hsl(var(--primary))]/20">
                 <CardContent className="flex items-start gap-4 py-4">
                     <div className="p-2 bg-[hsl(var(--primary))]/20 rounded-lg">
                         <Info className="w-5 h-5 text-[hsl(var(--primary))]" />
@@ -257,6 +257,39 @@ export default function NotificationAnalyticsDashboard() {
                             </span>
                         </div>
                     </div>
+                </CardContent>
+            </Card>
+
+            {/* Recent Notifications History */}
+            <Card className="bg-[hsl(var(--card))] border-[hsl(var(--border))]">
+                <CardHeader>
+                    <CardTitle>Recent History</CardTitle>
+                    <CardDescription>
+                        Latest notifications sent to your devices
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    {recentNotifications.length > 0 ? (
+                        <div className="space-y-4">
+                            {recentNotifications.map((notification) => (
+                                <div key={notification.id} className="flex items-center justify-between p-3 bg-[hsl(var(--muted))]/30 rounded-lg">
+                                    <div>
+                                        <p className="font-medium text-[hsl(var(--foreground))]">{notification.title}</p>
+                                        <p className="text-xs text-[hsl(var(--muted-foreground))]">
+                                            {new Date(notification.sent_at).toLocaleDateString()}
+                                        </p>
+                                    </div>
+                                    <div className="text-xs capitalize px-2 py-1 rounded bg-[hsl(var(--secondary))]/20">
+                                        {notification.status}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="text-sm text-[hsl(var(--muted-foreground))] text-center py-4">
+                            No recent notifications found
+                        </p>
+                    )}
                 </CardContent>
             </Card>
 

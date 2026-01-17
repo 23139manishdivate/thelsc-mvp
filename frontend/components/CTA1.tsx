@@ -1,7 +1,6 @@
 "use client";
 
 import { MoveRight, PhoneCall } from "lucide-react";
-import Badge from "@/components/ui/badge";
 import Button from "@/components/ui/button";
 import Link from "next/link";
 import { motion } from "framer-motion";
@@ -14,7 +13,7 @@ export const CTA1 = () => (
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: "-100px" }}
                 transition={{ duration: 0.7, ease: "easeOut" }}
-                className="flex flex-col text-center bg-gradient-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))] rounded-3xl p-8 lg:p-14 gap-8 items-center shadow-2xl border border-[hsl(var(--border))]"
+                className="flex flex-col text-center bg-linear-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))] rounded-3xl p-8 lg:p-14 gap-8 items-center shadow-2xl border border-[hsl(var(--border))]"
             >
                 <motion.div
                     initial={{ scale: 0.9, opacity: 0 }}
@@ -28,14 +27,14 @@ export const CTA1 = () => (
                 <div className="flex flex-col gap-4">
                     <h3 className="text-3xl md:text-5xl tracking-tighter max-w-3xl font-bold text-[hsl(var(--foreground))]">
                         Ready to enjoy fresh,{" "}
-                        <span className="bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--secondary))] bg-clip-text text-transparent">
+                        <span className="bg-linear-to-r from-[hsl(var(--primary))] to-[hsl(var(--secondary))] bg-clip-text text-transparent">
                             homemade meals
                         </span>{" "}
                         every day?
                     </h3>
                     <p className="text-lg leading-relaxed tracking-tight text-[hsl(var(--muted-foreground))] max-w-2xl mx-auto">
                         Join satisfied customers who trust us for their daily tiffin needs.
-                        Whether you're ordering delicious meals or running a tiffin service, we've got you covered.
+                        Whether you&apos;re ordering delicious meals or running a tiffin service, we&apos;ve got you covered.
                     </p>
                 </div>
                 <div className="flex flex-col sm:flex-row gap-4">

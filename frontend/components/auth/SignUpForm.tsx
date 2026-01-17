@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import { useSignUp } from '@clerk/nextjs';
 import { useRouter } from 'next/navigation';
 import { OTPInput } from './OTPInput';
 import Input from '@/components/ui/input';
 import Button from '@/components/ui/button';
-import { Mail, ArrowLeft, Loader2, User, Store, Check, Info, Phone } from 'lucide-react';
+import { Mail, ArrowLeft, Loader2, User, Store, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const GoogleIcon = (props: React.SVGProps<SVGSVGElement>) => (
@@ -311,7 +311,7 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
         } finally {
             setIsLoading(false);
         }
-    }, [isLoaded, signUp, setActive, router, getRedirectUrl]);
+    }, [isLoaded, signUp, setActive, router]);
 
     // Handle OTP input change
     const handleOTPChange = (value: string) => {

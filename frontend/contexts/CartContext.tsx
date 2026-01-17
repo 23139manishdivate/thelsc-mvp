@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useSyncExternalStore, ReactNode } from 'react';
 import type { CartItem, MenuItem } from '@/lib/types';
 
 interface CartContextType {
@@ -15,53 +15,73 @@ interface CartContextType {
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
-export function CartProvider({ children }: { children: ReactNode }) {
-    const [items, setItems] = useState<CartItem[]>([]);
+const emptyCart: CartItem[] = [];
+let memoryCart: CartItem[] = [];
+let listeners: Array<() => void> = [];
+let isInitialized = false;
 
-    // Load cart from localStorage on mount (client-side only)
-    useEffect(() => {
-        if (typeof window === 'undefined') return;
-
-        const savedCart = localStorage.getItem('cart');
-        if (savedCart) {
-            try {
-                const parsed = JSON.parse(savedCart);
-                if (Array.isArray(parsed)) {
-                    setItems(parsed);
+const cartStore = {
+    subscribe(listener: () => void) {
+        listeners = [...listeners, listener];
+        return () => {
+            listeners = listeners.filter(l => l !== listener);
+        };
+    },
+    getSnapshot() {
+        if (!isInitialized && typeof window !== 'undefined') {
+            const saved = localStorage.getItem('cart');
+            if (saved) {
+                try {
+                    const parsed = JSON.parse(saved);
+                    if (Array.isArray(parsed)) memoryCart = parsed;
+                } catch (e) {
+                    console.error('Failed to parse cart from localStorage', e);
                 }
-            } catch (e) {
-                console.error('Failed to parse cart from localStorage', e);
-                localStorage.removeItem('cart');
             }
+            isInitialized = true;
         }
-    }, []);
+        return memoryCart;
+    },
+    getServerSnapshot() {
+        return emptyCart;
+    },
+    setItems(newItems: CartItem[]) {
+        memoryCart = newItems;
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('cart', JSON.stringify(newItems));
+        }
+        listeners.forEach(l => l());
+    }
+};
 
-    // Save cart to localStorage whenever it changes (client-side only)
-    useEffect(() => {
-        if (typeof window === 'undefined') return;
-        localStorage.setItem('cart', JSON.stringify(items));
-    }, [items]);
+export function CartProvider({ children }: { children: ReactNode }) {
+    const items = useSyncExternalStore(
+        cartStore.subscribe,
+        cartStore.getSnapshot,
+        cartStore.getServerSnapshot
+    );
 
     const addItem = (menuItem: MenuItem, quantity: number = 1) => {
-        setItems((prevItems) => {
-            const existingItem = prevItems.find((item) => item.menu_item.id === menuItem.id);
+        const prevItems = items;
+        const existingItem = prevItems.find((item) => item.menu_item.id === menuItem.id);
 
-            if (existingItem) {
-                // Update quantity if item already exists
-                return prevItems.map((item) =>
-                    item.menu_item.id === menuItem.id
-                        ? { ...item, quantity: item.quantity + quantity }
-                        : item
-                );
-            } else {
-                // Add new item
-                return [...prevItems, { menu_item: menuItem, quantity }];
-            }
-        });
+        let newItems;
+        if (existingItem) {
+            // Update quantity if item already exists
+            newItems = prevItems.map((item) =>
+                item.menu_item.id === menuItem.id
+                    ? { ...item, quantity: item.quantity + quantity }
+                    : item
+            );
+        } else {
+            // Add new item
+            newItems = [...prevItems, { menu_item: menuItem, quantity }];
+        }
+        cartStore.setItems(newItems);
     };
 
     const removeItem = (menuItemId: string) => {
-        setItems((prevItems) => prevItems.filter((item) => item.menu_item.id !== menuItemId));
+        cartStore.setItems(items.filter((item) => item.menu_item.id !== menuItemId));
     };
 
     const updateQuantity = (menuItemId: string, quantity: number) => {
@@ -70,15 +90,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
             return;
         }
 
-        setItems((prevItems) =>
-            prevItems.map((item) =>
+        cartStore.setItems(
+            items.map((item) =>
                 item.menu_item.id === menuItemId ? { ...item, quantity } : item
             )
         );
     };
 
     const clearCart = () => {
-        setItems([]);
+        cartStore.setItems([]);
     };
 
     const totalAmount = items.reduce(

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
 import { Bell, X, Check, AlertTriangle } from 'lucide-react';
 import Button from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
@@ -188,7 +188,7 @@ export function NotificationPermissionPrompt({
             <div className="bg-[hsl(var(--card))] border-2 border-[hsl(var(--border))] rounded-xl shadow-2xl p-4">
                 {/* Header */}
                 <div className="flex items-start gap-3 mb-3">
-                    <div className="flex items-center justify-center w-10 h-10 rounded-full bg-[hsl(var(--primary))]/10 text-[hsl(var(--primary))] flex-shrink-0">
+                    <div className="flex items-center justify-center w-10 h-10 rounded-full bg-[hsl(var(--primary))]/10 text-[hsl(var(--primary))] shrink-0">
                         <Bell className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -201,7 +201,7 @@ export function NotificationPermissionPrompt({
                     </div>
                     <button
                         onClick={handleDismiss}
-                        className="p-1 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors flex-shrink-0"
+                        className="p-1 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors shrink-0"
                         aria-label="Dismiss"
                     >
                         <X className="w-4 h-4" />
@@ -257,16 +257,12 @@ export function NotificationPermissionPrompt({
  * them in browser settings.
  */
 export function NotificationBlockedBanner() {
-    const [isBlocked, setIsBlocked] = useState(false);
+    const isBlocked = useSyncExternalStore(
+        () => () => { },
+        () => typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'denied',
+        () => false
+    );
     const [isDismissed, setIsDismissed] = useState(false);
-
-    useEffect(() => {
-        if (typeof window === 'undefined' || !('Notification' in window)) {
-            return;
-        }
-
-        setIsBlocked(Notification.permission === 'denied');
-    }, []);
 
     if (!isBlocked || isDismissed) {
         return null;
