@@ -1,18 +1,17 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import Input from '@/components/ui/input';
 import Button from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { UtensilsCrossed, Mail, ArrowLeft, CheckCircle2, Copy, Check } from 'lucide-react';
+import { Mail, ArrowLeft, CheckCircle2, Copy, Check } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
 export default function ForgotPasswordPage() {
     const t = useTranslations();
-    const router = useRouter();
+
 
     const [email, setEmail] = useState('');
     const [isLoading, setIsLoading] = useState(false);
@@ -51,9 +50,10 @@ export default function ForgotPasswordPage() {
             if (response.reset_link) {
                 setResetLink(response.reset_link);
             }
-        } catch (err: any) {
+        } catch (err: unknown) {
             console.error('Forgot password error:', err);
-            const errorMessage = err.response?.data?.detail || err.message || t('auth.forgotPassword.errors.requestFailed');
+            const errorObj = err as { response?: { data?: { detail?: string | unknown } }; message?: string };
+            const errorMessage = (errorObj.response?.data?.detail as string) || errorObj.message || t('auth.forgotPassword.errors.requestFailed');
             setError(typeof errorMessage === 'string' ? errorMessage : JSON.stringify(errorMessage));
         } finally {
             setIsLoading(false);
@@ -73,12 +73,12 @@ export default function ForgotPasswordPage() {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))] px-4 py-12">
+        <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))] px-4 py-12">
             <div className="w-full max-w-md animate-fade-in">
                 {/* Logo/Brand */}
                 <div className="text-center mb-8">
 
-                    <h1 className="text-3xl font-bold text-[hsl(var(--foreground))] font-[var(--font-display)]">
+                    <h1 className="text-3xl text-[hsl(var(--foreground))] font-(--font-display)">
                         {t('auth.forgotPassword.title')}
                     </h1>
                     <p className="text-[hsl(var(--muted-foreground))] mt-2">
@@ -86,7 +86,7 @@ export default function ForgotPasswordPage() {
                     </p>
                 </div>
 
-                <Card className=" !rounded-4xl border-white/55 bg-white/60 shadow-[0_25px_70px_rgba(0,0,0,0.14)] backdrop-blur-2xl ring-1 ring-white/40 dark:border-white/15 dark:bg-white/5 dark:ring-white/10">
+                <Card className=" rounded-4xl! border-white/55 bg-white/60 shadow-[0_25px_70px_rgba(0,0,0,0.14)] backdrop-blur-2xl ring-1 ring-white/40 dark:border-white/15 dark:bg-white/5 dark:ring-white/10">
                     <CardHeader className="pb-3">
                         <CardTitle>
                             <div className="flex items-center gap-2">
@@ -104,7 +104,7 @@ export default function ForgotPasswordPage() {
                             <div className="space-y-4">
                                 <div className="p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-md">
                                     <div className="flex items-start gap-3">
-                                        <CheckCircle2 className="w-5 h-5 text-green-600 dark:text-green-400 mt-0.5 flex-shrink-0" />
+                                        <CheckCircle2 className="w-5 h-5 text-green-600 dark:text-green-400 mt-0.5 shrink-0" />
                                         <div className="flex-1">
                                             <p className="text-sm font-medium text-green-800 dark:text-green-200">
                                                 {t('auth.forgotPassword.success.title')}

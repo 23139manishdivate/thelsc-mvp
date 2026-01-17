@@ -6,7 +6,7 @@ export default function OfflinePage() {
       <div className="max-w-md w-full text-center space-y-6">
         {/* Icon/Illustration */}
         <div className="flex justify-center">
-          <div className="w-24 h-24 rounded-full bg-gradient-to-br from-emerald-500 to-amber-500 flex items-center justify-center">
+          <div className="w-24 h-24 rounded-full bg-linear-to-br from-emerald-500 to-amber-500 flex items-center justify-center">
             <svg
               className="w-12 h-12 text-white"
               fill="none"
@@ -26,12 +26,12 @@ export default function OfflinePage() {
 
         {/* Heading */}
         <h1 className="text-3xl font-bold text-[hsl(var(--foreground))] font-display">
-          You're Offline
+          You&apos;re Offline
         </h1>
 
         {/* Description */}
         <p className="text-lg text-[hsl(var(--muted-foreground))]">
-          It looks like you've lost your internet connection. Don't worry, you can still browse
+          It looks like you&apos;ve lost your internet connection. Don&apos;t worry, you can still browse
           previously visited pages.
         </p>
 
@@ -39,7 +39,7 @@ export default function OfflinePage() {
         <div className="pt-4">
           <button
             onClick={() => window.location.reload()}
-            className="inline-flex items-center justify-center rounded-lg bg-gradient-to-r from-emerald-500 to-amber-500 px-6 py-3 text-sm font-semibold text-white shadow-lg transition-all hover:shadow-xl hover:scale-105 active:scale-95"
+            className="inline-flex items-center justify-center rounded-lg bg-linear-to-r from-emerald-500 to-amber-500 px-6 py-3 text-sm font-semibold text-white shadow-lg transition-all hover:shadow-xl hover:scale-105 active:scale-95"
           >
             Try Again
           </button>
