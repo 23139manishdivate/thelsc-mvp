@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useSyncExternalStore } from 'react';
 
 type Locale = 'en' | 'hi' | 'mr';
 
@@ -11,20 +11,48 @@ interface LocaleContextType {
 
 const LocaleContext = createContext<LocaleContextType | undefined>(undefined);
 
-export function LocaleProvider({ children }: { children: React.ReactNode }) {
-    const [locale, setLocaleState] = useState<Locale>('en');
+let currentLocale: Locale = 'en';
+let listeners: Array<() => void> = [];
+let isInitialized = false;
 
-    // Load locale from localStorage on mount
-    useEffect(() => {
-        const savedLocale = localStorage.getItem('locale') as Locale;
-        if (savedLocale && ['en', 'hi', 'mr'].includes(savedLocale)) {
-            setLocaleState(savedLocale);
+const localeStore = {
+    subscribe(listener: () => void) {
+        listeners = [...listeners, listener];
+        return () => {
+            listeners = listeners.filter(l => l !== listener);
+        };
+    },
+    getSnapshot() {
+        if (!isInitialized && typeof window !== 'undefined') {
+            const savedLocale = localStorage.getItem('locale') as Locale;
+            if (savedLocale && ['en', 'hi', 'mr'].includes(savedLocale)) {
+                currentLocale = savedLocale;
+            }
+            isInitialized = true;
         }
-    }, []);
+        return currentLocale;
+    },
+    getServerSnapshot() {
+        return 'en' as Locale;
+    },
+    setLocale(newLocale: Locale) {
+        currentLocale = newLocale;
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('locale', newLocale);
+        }
+        listeners.forEach(l => l());
+    }
+};
+
+export function LocaleProvider({ children }: { children: React.ReactNode }) {
+    const locale = useSyncExternalStore(
+        localeStore.subscribe,
+        localeStore.getSnapshot,
+        localeStore.getServerSnapshot
+    );
 
     const setLocale = (newLocale: Locale) => {
-        setLocaleState(newLocale);
-        localStorage.setItem('locale', newLocale);
+        localeStore.setLocale(newLocale);
     };
 
     return (

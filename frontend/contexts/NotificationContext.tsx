@@ -19,6 +19,25 @@ const CRITICAL_TYPES: NotificationType[] = [
     'vendor_unavailable_full_day',
 ];
 
+// Get default title based on notification type
+const getNotificationTitle = (type: NotificationType): string => {
+    const titles: Record<NotificationType, string> = {
+        order_accepted: 'Order Accepted',
+        order_delivered: 'Order Delivered',
+        order_cancelled_by_vendor: 'Order Cancelled',
+        new_order: 'New Order',
+        order_cancelled_by_customer: 'Order Cancelled',
+        vendor_unavailable_lunch: 'Vendor Unavailable',
+        vendor_unavailable_dinner: 'Vendor Unavailable',
+        vendor_unavailable_full_day: 'Vendor Unavailable',
+        system_announcement: 'Announcement',
+        welcome: 'Welcome',
+        order_update: 'Order Update',
+        system: 'System',
+    };
+    return titles[type] || 'Notification';
+};
+
 interface NotificationContextType {
     notifications: Notification[];
     unreadCount: number;
@@ -34,7 +53,7 @@ interface NotificationContextType {
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
-    const { isAuthenticated, getToken } = useAuth();
+    const { isAuthenticated, getToken, isSynced, isLoading: authLoading } = useAuth();
     const [notifications, setNotifications] = useState<Notification[]>([]);
     const [unreadCount, setUnreadCount] = useState(0);
     const [isLoading, setIsLoading] = useState(false);
@@ -42,6 +61,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     const previousUnreadCountRef = useRef<number>(0);
     const isFirstFetchRef = useRef(true);
     const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+    // Only consider auth ready when both authenticated AND synced (token is available)
+    const isAuthReady = isAuthenticated && isSynced && !authLoading;
 
     // Initialize realtime manager with token getter
     useEffect(() => {
@@ -54,39 +76,6 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         });
     }, [getToken]);
 
-    // Handle real-time notifications
-    const handleRealtimeNotification = useCallback((notification: {
-        id: string;
-        type: string;
-        title: string;
-        message: string;
-        data: Record<string, unknown>;
-        is_critical: boolean;
-        is_read: boolean;
-        created_at: string;
-    }) => {
-        // Add to notifications list
-        const newNotification: Notification = {
-            id: notification.id,
-            type: notification.type as NotificationType,
-            title: notification.title,
-            message: notification.message,
-            data: notification.data,
-            is_critical: notification.is_critical,
-            is_read: notification.is_read,
-            created_at: notification.created_at,
-        };
-
-        setNotifications(prev => [newNotification, ...prev]);
-        setUnreadCount(prev => prev + 1);
-        previousUnreadCountRef.current += 1;
-
-        // Show toast
-        showNotificationToast(newNotification);
-
-        // Update badge
-        realtimeManager.updateBadge(previousUnreadCountRef.current);
-    }, []);
 
 
     // Play notification sound (in-app audio)
@@ -98,7 +87,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
             }
 
             // Use Web Audio API for reliable sound playback
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
             const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
             const audioContext = new AudioContextClass();
 
@@ -150,7 +139,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }, []);
 
     // Show toast for new notification
-    const showNotificationToast = (notification: Notification) => {
+    const showNotificationToast = useCallback((notification: Notification) => {
         const isCritical = CRITICAL_TYPES.includes(notification.type);
         const title = notification.title || getNotificationTitle(notification.type);
 
@@ -174,30 +163,47 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
                 duration: 5000,
             });
         }
-    };
+    }, [playNotificationSound]);
 
-    // Get default title based on notification type
-    const getNotificationTitle = (type: NotificationType): string => {
-        const titles: Record<NotificationType, string> = {
-            order_accepted: 'Order Accepted',
-            order_delivered: 'Order Delivered',
-            order_cancelled_by_vendor: 'Order Cancelled',
-            new_order: 'New Order',
-            order_cancelled_by_customer: 'Order Cancelled',
-            vendor_unavailable_lunch: 'Vendor Unavailable',
-            vendor_unavailable_dinner: 'Vendor Unavailable',
-            vendor_unavailable_full_day: 'Vendor Unavailable',
-            system_announcement: 'Announcement',
-            welcome: 'Welcome',
-            order_update: 'Order Update',
-            system: 'System',
+    // Handle real-time notifications
+    const handleRealtimeNotification = useCallback((notification: {
+        id: string;
+        type: string;
+        title: string;
+        message: string;
+        data: Record<string, unknown>;
+        is_critical: boolean;
+        is_read: boolean;
+        created_at: string;
+    }) => {
+        // Add to notifications list
+        const newNotification: Notification = {
+            id: notification.id,
+            type: notification.type as NotificationType,
+            title: notification.title,
+            message: notification.message,
+            data: notification.data,
+            is_critical: notification.is_critical,
+            is_read: notification.is_read,
+            created_at: notification.created_at,
         };
-        return titles[type] || 'Notification';
-    };
+
+        setNotifications(prev => [newNotification, ...prev]);
+        setUnreadCount(prev => prev + 1);
+        previousUnreadCountRef.current += 1;
+
+        // Show toast
+        showNotificationToast(newNotification);
+
+        // Update badge
+        realtimeManager.updateBadge(previousUnreadCountRef.current);
+    }, [showNotificationToast]);
+
+
 
     // Fetch unread count (for fallback polling)
     const fetchUnreadCount = useCallback(async () => {
-        if (!isAuthenticated) return;
+        if (!isAuthReady) return;
 
         try {
             const response = await api.notifications.getUnreadCount();
@@ -221,11 +227,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         } catch (error) {
             console.error('Failed to fetch unread count:', error);
         }
-    }, [isAuthenticated]);
+    }, [isAuthReady, showNotificationToast]);
 
     // Fetch full notifications list
     const fetchNotifications = useCallback(async () => {
-        if (!isAuthenticated) return;
+        if (!isAuthReady) return;
 
         try {
             setIsLoading(true);
@@ -244,7 +250,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         } finally {
             setIsLoading(false);
         }
-    }, [isAuthenticated]);
+    }, [isAuthReady]);
 
     // Mark single notification as read (and delete it)
     const markAsRead = useCallback(async (id: string) => {
@@ -300,7 +306,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
             clearInterval(pollIntervalRef.current);
         }
 
-        if (isAuthenticated) {
+        if (isAuthReady) {
             if (state !== 'connected') {
                 // SSE disconnected - poll every 3 seconds for immediate updates
                 console.log('[Notifications] SSE disconnected, polling every 3s');
@@ -311,11 +317,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
                 pollIntervalRef.current = setInterval(fetchUnreadCount, 15000);
             }
         }
-    }, [isAuthenticated, fetchUnreadCount]);
+    }, [isAuthReady, fetchUnreadCount]);
 
-    // Connect to SSE when authenticated, disconnect when not
+    // Connect to SSE when auth is ready, disconnect when not
     useEffect(() => {
-        if (!isAuthenticated) {
+        if (!isAuthReady) {
             clearNotifications();
             realtimeManager.disconnect();
             if (pollIntervalRef.current) {
@@ -337,7 +343,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
         // Start polling immediately (will be adjusted by handleConnectionChange when SSE connects)
         if (!pollIntervalRef.current) {
-            pollIntervalRef.current = setInterval(fetchUnreadCount, 5000);
+            pollIntervalRef.current = setInterval(fetchUnreadCount, FALLBACK_POLL_INTERVAL);
         }
 
         return () => {
@@ -349,7 +355,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
                 pollIntervalRef.current = null;
             }
         };
-    }, [isAuthenticated, handleRealtimeNotification, handleConnectionChange, fetchUnreadCount, fetchNotifications, clearNotifications]);
+    }, [isAuthReady, handleRealtimeNotification, handleConnectionChange, fetchUnreadCount, fetchNotifications, clearNotifications]);
 
     // Listen for service worker messages
     useEffect(() => {
