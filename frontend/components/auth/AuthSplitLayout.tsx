@@ -1,7 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { cn } from '@/lib/utils';
-import { ArrowLeft, ChefHat, Clock, ShieldCheck, UtensilsCrossed } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 
 interface AuthSplitLayoutProps {
@@ -25,7 +24,7 @@ export function AuthSplitLayout({
 }: AuthSplitLayoutProps) {
     return (
         <div className="flex items-center justify-center w-full max-w-[1000px]">
-            <div className="w-full grid grid-cols-1 md:grid-cols-2 rounded-[2rem] overflow-hidden shadow-2xl border border-white/10 bg-[#0f0f10] min-h-[500px] md:min-h-[580px]">
+            <div className="w-full grid grid-cols-1 md:grid-cols-2 rounded-4xl overflow-hidden shadow-2xl border border-white/10 bg-[#0f0f10] min-h-[500px] md:min-h-[580px]">
                 {/* Left Side: Form */}
                 <div className="relative z-10 flex flex-col p-6 sm:p-8 md:p-10 justify-center bg-[#121212]">
                     {/* Header with Back Link */}
@@ -101,12 +100,12 @@ export function AuthSplitLayout({
 
                         {/* 7. Glass/Silver Reflection Effect */}
                         <div
-                            className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/10 to-transparent opacity-20 transform -skew-x-12 mix-blend-overlay"
+                            className="absolute inset-0 bg-linear-to-tr from-transparent via-white/10 to-transparent opacity-20 transform -skew-x-12 mix-blend-overlay"
                         />
 
                         {/* 8. Silver Beam of Light (The "Beam" Effect) - Balanced Visibility */}
                         <div
-                            className="absolute -top-[50%] left-[50%] w-[350px] h-[200%] bg-gradient-to-b from-transparent via-white/20 to-transparent transform rotate-[25deg] blur-3xl mix-blend-screen pointer-events-none"
+                            className="absolute -top-[50%] left-[50%] w-[350px] h-[200%] bg-linear-to-b from-transparent via-white/20 to-transparent transform rotate-25 blur-3xl mix-blend-screen pointer-events-none"
                         />
 
                         {/* 9. Clean Overlay for Text Contrast */}
@@ -119,7 +118,7 @@ export function AuthSplitLayout({
                             {rightHeadline || (
                                 <h2 className="text-3xl md:text-4xl font-bold font-display leading-tight text-white tracking-tight drop-shadow-md">
                                     Authentic <br />
-                                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-amber-300">
+                                    <span className="text-transparent bg-clip-text bg-linear-to-r from-emerald-300 to-amber-300">
                                         Flavors
                                     </span>, <br />
                                     Delivered.
