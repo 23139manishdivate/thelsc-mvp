@@ -48,6 +48,8 @@ if DATABASE_URL.startswith("postgresql://"):
     DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1)
 elif DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+asyncpg://", 1)
+# Handle the case where user provided postgresql+asyncpg:// but no replacement needed
+pass
 
 # Remove pgbouncer=true from query params if present, as it causes issues with asyncpg
 # asyncpg does not accept 'pgbouncer' as a keyword argument
@@ -103,14 +105,11 @@ elif "postgres" in DATABASE_URL:
     }
     
     # Production-optimized engine settings for PostgreSQL
+    # Use NullPool to delegate connection pooling entirely to PgBouncer
+    # This prevents the application from holding idle connections and exhaustion errors
     engine_kwargs = {
-        # CRITICAL: echo=False for performance - SQL logging is EXTREMELY slow
-        "echo": True,
-        "pool_pre_ping": True,  # Check connection health before use
-        "pool_size": 5,  # Base number of connections to maintain
-        "max_overflow": 10,  # Allow up to 15 total connections (5 + 10)
-        "pool_recycle": 300,  # Recycle connections every 5 minutes (Supabase compatibility)
-        "pool_timeout": 60,  # Wait up to 60s for a connection from pool (increased from 30s)
+        "echo": True,  # Keep logging enabled for now
+        "poolclass": NullPool,
     }
     
     logger.info(f"PostgreSQL configured with PgBouncer support - Production mode: {IS_PRODUCTION}")
