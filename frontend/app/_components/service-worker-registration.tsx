@@ -86,7 +86,7 @@ export function ServiceWorkerRegistration() {
           } catch (error) {
             // Background sync not supported or failed
             if (process.env.NODE_ENV === 'development') {
-              console.log('[SW] Background sync not available');
+              console.log('[SW] Background sync not available', error);
             }
           }
         }
@@ -118,7 +118,7 @@ export function ServiceWorkerRegistration() {
           } catch (error) {
             // Periodic sync not supported or failed
             if (process.env.NODE_ENV === 'development') {
-              console.log('[SW] Periodic sync not available');
+              console.log('[SW] Periodic sync not available', error);
             }
           }
         }
@@ -147,7 +147,7 @@ export function ServiceWorkerRegistration() {
       if (registration) {
         try {
           await registration.update();
-        } catch (error) {
+        } catch {
           // Ignore update check errors
         }
       }
