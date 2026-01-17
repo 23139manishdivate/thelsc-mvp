@@ -190,9 +190,27 @@ p {
   /* Rethink Sans */
 }
 
-/* Smooth Transitions */
-* {
-  transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform;
+/*
+ * Targeted Transitions
+ * 
+ * Removed global * transition to improve performance and avoid conflicts with:
+ * - Framer Motion animations
+ * - Scroll performance
+ * - Theme switching
+ * 
+ * Use .transition-colors, .transition-all, or .transition-transform classes
+ * selectively on interactive elements instead.
+ */
+
+/* Interactive Elements - Apply transitions selectively */
+a,
+button,
+input,
+textarea,
+select,
+[role="button"],
+[tabindex]:not([tabindex="-1"]) {
+  transition-property: color, background-color, border-color, box-shadow, opacity;
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   transition-duration: 150ms;
 }
