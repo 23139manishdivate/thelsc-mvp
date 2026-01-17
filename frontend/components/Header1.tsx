@@ -88,7 +88,7 @@ export const Header1 = () => {
                                             <Link href={item.href}>
                                                 <Button
                                                     variant="ghost"
-                                                    className="!bg-transparent hover:!bg-transparent text-foreground hover:text-emerald-500 transition-colors duration-200 px-2"
+                                                    className="bg-transparent! hover:bg-transparent! text-foreground hover:text-emerald-500 transition-colors duration-200 px-2"
                                                 >
                                                     {item.title}
                                                 </Button>
@@ -96,10 +96,10 @@ export const Header1 = () => {
                                         </NavigationMenuLink>
                                     ) : (
                                         <>
-                                            <NavigationMenuTrigger className="!bg-transparent hover:!bg-transparent focus:!bg-transparent data-[active]:!bg-transparent data-[state=open]:!bg-transparent text-foreground hover:text-emerald-500 transition-colors px-2">
+                                            <NavigationMenuTrigger className="bg-transparent! hover:bg-transparent! focus:bg-transparent! data-active:bg-transparent! data-[state=open]:bg-transparent! text-foreground hover:text-emerald-500 transition-colors px-2">
                                                 {item.title}
                                             </NavigationMenuTrigger>
-                                            <NavigationMenuContent className="!w-[450px] p-4 bg-[hsl(var(--background))] border border-[hsl(var(--border))] shadow-lg rounded-2xl">
+                                            <NavigationMenuContent className="w-[450px]! p-4 bg-[hsl(var(--background))] border border-[hsl(var(--border))] shadow-lg rounded-2xl">
                                                 <div className="flex flex-col lg:grid grid-cols-2 gap-4">
                                                     <div className="flex flex-col h-full justify-between">
                                                         <div className="flex flex-col">
@@ -111,7 +111,7 @@ export const Header1 = () => {
                                                         <Link href="/login">
                                                             <Button
                                                                 size="sm"
-                                                                className="mt-10 bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary-dark))] text-white !rounded-full"
+                                                                className="mt-10 bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary-dark))] text-white rounded-full!"
                                                             >
                                                                 Get Started
                                                             </Button>
@@ -149,7 +149,7 @@ export const Header1 = () => {
                         >
                             <UtensilsCrossed className="w-6 h-6 text-[hsl(var(--primary))]" />
                         </motion.div>
-                        <span className="font-bold text-lg bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--secondary))] bg-clip-text text-transparent">
+                        <span className="font-bold text-lg bg-linear-to-r from-[hsl(var(--primary))] to-[hsl(var(--secondary))] bg-clip-text text-transparent">
                             TheLSC
                         </span>
                     </Link>
@@ -162,7 +162,7 @@ export const Header1 = () => {
                         <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
                             <Button
                                 variant="outline"
-                                className="border-2 border-[hsl(var(--border))] hover:border-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))/10] text-[hsl(var(--foreground))] hover:text-[hsl(var(--primary))] shadow-md hover:shadow-lg transition-all duration-200 !rounded-full"
+                                className="border-2 border-[hsl(var(--border))] hover:border-[hsl(var(--primary))] hover:bg-[hsl(var(--primary))/10] text-[hsl(var(--foreground))] hover:text-[hsl(var(--primary))] shadow-md hover:shadow-lg transition-all duration-200 rounded-full!"
                             >
                                 Sign in
                             </Button>
@@ -170,7 +170,7 @@ export const Header1 = () => {
                     </Link>
                     <Link href="/register">
                         <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
-                            <Button className="bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary-dark))] text-white shadow-md hover:shadow-lg transition-all duration-200 !rounded-xl">
+                            <Button className="bg-[hsl(var(--primary))] hover:bg-[hsl(var(--primary-dark))] text-white shadow-md hover:shadow-lg transition-all duration-200 rounded-xl!">
                                 Get Started
                             </Button>
                         </motion.div>

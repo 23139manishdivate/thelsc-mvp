@@ -2,13 +2,13 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { 
-    Bell, 
-    CheckCheck, 
-    AlertTriangle, 
-    CheckCircle2, 
-    Package, 
-    XCircle, 
+import {
+    Bell,
+    CheckCheck,
+    AlertTriangle,
+    CheckCircle2,
+    Package,
+    XCircle,
     Clock,
     ShoppingBag,
     Ban
@@ -17,13 +17,10 @@ import Button from '@/components/ui/button'
 import {
     DropdownMenu,
     DropdownMenuContent,
-    DropdownMenuItem,
     DropdownMenuLabel,
-    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useNotifications } from '@/contexts/NotificationContext'
-import { useAuth } from '@/contexts/AuthContext'
 import type { NotificationType, Notification } from '@/lib/types'
 
 // Critical notification types
@@ -38,7 +35,7 @@ const CRITICAL_TYPES: NotificationType[] = [
 // Get icon based on notification type
 const getNotificationIcon = (type: NotificationType, isCritical: boolean) => {
     const iconClass = "h-5 w-5 shrink-0"
-    
+
     // Critical notifications
     if (isCritical || CRITICAL_TYPES.includes(type)) {
         if (type === 'order_cancelled_by_vendor' || type === 'order_cancelled_by_customer') {
@@ -49,7 +46,7 @@ const getNotificationIcon = (type: NotificationType, isCritical: boolean) => {
         }
         return <AlertTriangle className={`${iconClass} text-orange-500`} />
     }
-    
+
     // Regular notifications
     switch (type) {
         case 'order_accepted':
@@ -82,32 +79,33 @@ const formatRelativeTime = (dateString: string): string => {
 }
 
 // Get navigation path based on notification type and user role
-const getNotificationPath = (notification: Notification, role: string | null): string | null => {
-    const { type, data } = notification
-    
+// Get navigation path based on notification type and user role
+const getNotificationPath = (notification: Notification): string | null => {
+    const { type } = notification
+
     // Order-related notifications
     if (type === 'new_order' || type === 'order_cancelled_by_customer') {
         // Vendor receives these - go to vendor orders
         return '/vendor?tab=orders'
     }
-    
+
     if (type === 'order_accepted' || type === 'order_delivered' || type === 'order_cancelled_by_vendor') {
         // Customer receives these - go to customer orders
         return '/customer/orders'
     }
-    
+
     // Availability notifications - customer goes to dashboard to see availability
     if (type === 'vendor_unavailable_lunch' || type === 'vendor_unavailable_dinner' || type === 'vendor_unavailable_full_day') {
         return '/customer'
     }
-    
+
     // Default: no navigation
     return null
 }
 
 export function NotificationBell() {
     const router = useRouter()
-    const { role } = useAuth()
+    // const { role } = useAuth()
     const {
         notifications,
         unreadCount,
@@ -116,7 +114,7 @@ export function NotificationBell() {
         markAsRead,
         markAllAsRead,
     } = useNotifications()
-    
+
     const [isOpen, setIsOpen] = useState(false)
 
     // Fetch full list when dropdown opens
@@ -135,18 +133,18 @@ export function NotificationBell() {
         if (!notification.is_read) {
             await markAsRead(notification.id)
         }
-        
+
         // Get navigation path
-        const path = getNotificationPath(notification, role)
-        
+        const path = getNotificationPath(notification)
+
         if (path) {
             setIsOpen(false) // Close dropdown
-            
+
             // Use replace if we're navigating to the same base route (e.g., /vendor to /vendor?tab=orders)
             // This ensures the URL updates and triggers the tab change
             const currentPath = window.location.pathname;
             const targetPath = path.split('?')[0];
-            
+
             if (currentPath === targetPath) {
                 // Same route, use replace to update query params
                 router.replace(path);
@@ -177,8 +175,8 @@ export function NotificationBell() {
                     </Button>
                 </div>
             </DropdownMenuTrigger>
-            <DropdownMenuContent 
-                align="end" 
+            <DropdownMenuContent
+                align="end"
                 className="w-96 bg-[hsl(var(--card))] border-2 border-[hsl(var(--border))] shadow-xl p-0"
             >
                 {/* Header */}
@@ -203,7 +201,7 @@ export function NotificationBell() {
                         </Button>
                     )}
                 </div>
-                
+
                 {/* Notifications List */}
                 <div className="max-h-[400px] overflow-y-auto">
                     {isLoading && notifications.length === 0 ? (
@@ -215,50 +213,46 @@ export function NotificationBell() {
                         <div className="p-8 text-center">
                             <Bell className="h-10 w-10 mx-auto mb-3 text-[hsl(var(--muted-foreground))]" />
                             <p className="text-sm font-medium text-[hsl(var(--foreground))]">No notifications</p>
-                            <p className="text-xs text-[hsl(var(--muted-foreground))] mt-1">You're all caught up!</p>
+                            <p className="text-xs text-[hsl(var(--muted-foreground))] mt-1">You&apos;re all caught up!</p>
                         </div>
                     ) : (
                         <div className="divide-y divide-[hsl(var(--border))]">
                             {notifications.map((notification) => (
                                 <div
                                     key={notification.id}
-                                    className={`group relative px-4 py-3 cursor-pointer transition-all duration-200 ${
-                                        !notification.is_read 
-                                            ? 'bg-[hsl(var(--primary))]/5 hover:bg-[hsl(var(--primary))]/10 border-l-4 border-l-[hsl(var(--primary))]' 
-                                            : 'hover:bg-[hsl(var(--muted))]/30'
-                                    }`}
+                                    className={`group relative px-4 py-3 cursor-pointer transition-all duration-200 ${!notification.is_read
+                                        ? 'bg-[hsl(var(--primary))]/5 hover:bg-[hsl(var(--primary))]/10 border-l-4 border-l-[hsl(var(--primary))]'
+                                        : 'hover:bg-[hsl(var(--muted))]/30'
+                                        }`}
                                     onClick={() => handleNotificationClick(notification)}
                                 >
                                     <div className="flex items-start gap-3">
                                         {/* Icon */}
-                                        <div className="flex-shrink-0 mt-0.5">
+                                        <div className="shrink-0 mt-0.5">
                                             {getNotificationIcon(notification.type, notification.is_critical)}
                                         </div>
-                                        
+
                                         {/* Content */}
                                         <div className="flex-1 min-w-0">
                                             {notification.title && (
-                                                <p className={`text-sm font-semibold mb-1 ${
-                                                    !notification.is_read 
-                                                        ? 'text-[hsl(var(--foreground))]' 
-                                                        : 'text-[hsl(var(--foreground))]/80'
-                                                }`}>
+                                                <p className={`text-sm font-semibold mb-1 ${!notification.is_read
+                                                    ? 'text-[hsl(var(--foreground))]'
+                                                    : 'text-[hsl(var(--foreground))]/80'
+                                                    }`}>
                                                     {notification.title}
                                                 </p>
                                             )}
-                                            <p className={`text-sm leading-relaxed ${
-                                                !notification.is_read 
-                                                    ? 'text-[hsl(var(--foreground))] font-medium' 
-                                                    : 'text-[hsl(var(--foreground))]/70'
-                                            }`}>
+                                            <p className={`text-sm leading-relaxed ${!notification.is_read
+                                                ? 'text-[hsl(var(--foreground))] font-medium'
+                                                : 'text-[hsl(var(--foreground))]/70'
+                                                }`}>
                                                 {notification.message}
                                             </p>
                                             <div className="flex items-center gap-2 mt-2">
-                                                <span className={`text-xs font-medium ${
-                                                    !notification.is_read 
-                                                        ? 'text-[hsl(var(--primary))]' 
-                                                        : 'text-[hsl(var(--muted-foreground))]'
-                                                }`}>
+                                                <span className={`text-xs font-medium ${!notification.is_read
+                                                    ? 'text-[hsl(var(--primary))]'
+                                                    : 'text-[hsl(var(--muted-foreground))]'
+                                                    }`}>
                                                     {formatRelativeTime(notification.created_at)}
                                                 </span>
                                                 {notification.is_critical && (
@@ -268,11 +262,22 @@ export function NotificationBell() {
                                                 )}
                                             </div>
                                         </div>
-                                        
+
                                         {/* Unread Indicator */}
                                         {!notification.is_read && (
-                                            <div className="flex-shrink-0 mt-1">
-                                                <span className="h-2.5 w-2.5 rounded-full bg-[hsl(var(--primary))] block"></span>
+                                            <div className="shrink-0 mt-1 flex flex-col gap-2 relative">
+                                                <span className="h-2.5 w-2.5 rounded-full bg-[hsl(var(--primary))] block self-end"></span>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="h-6 px-2 text-[10px] hover:bg-[hsl(var(--primary))]/20 z-10"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        handleMarkAsRead(notification.id);
+                                                    }}
+                                                >
+                                                    Mark read
+                                                </Button>
                                             </div>
                                         )}
                                     </div>

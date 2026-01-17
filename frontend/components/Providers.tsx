@@ -11,7 +11,7 @@ import { Toaster } from 'sonner';
 
 function IntlWrapper({ children }: { children: ReactNode }) {
     const { locale } = useLocale();
-    const [messages, setMessages] = useState<any>(null);
+    const [messages, setMessages] = useState<unknown>(null);
 
     useEffect(() => {
         import(`@/messages/${locale}.json`)

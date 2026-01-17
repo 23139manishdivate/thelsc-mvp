@@ -8,6 +8,17 @@ import { cn } from '@/lib/utils';
 // --- Visual Skeletons ---
 
 const LocationSearchVisual = () => {
+    const [positions, setPositions] = React.useState<{ top: string; left: string }[]>([]);
+
+    React.useEffect(() => {
+        setPositions(
+            [1, 2, 3].map(() => ({
+                top: `${30 + Math.random() * 40}%`,
+                left: `${20 + Math.random() * 60}%`,
+            }))
+        );
+    }, []);
+
     return (
         <div className="relative w-full h-full flex items-center justify-center overflow-hidden bg-muted/20">
             {/* Map Background Pattern */}
@@ -38,7 +49,7 @@ const LocationSearchVisual = () => {
             </div>
 
             {/* Nearby Vendors */}
-            {[1, 2, 3].map((i) => (
+            {positions.map((pos, i) => (
                 <motion.div
                     key={i}
                     className="absolute"
@@ -46,8 +57,8 @@ const LocationSearchVisual = () => {
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{ delay: i * 0.5, duration: 0.5 }}
                     style={{
-                        top: `${30 + Math.random() * 40}%`,
-                        left: `${20 + Math.random() * 60}%`
+                        top: pos.top,
+                        left: pos.left
                     }}
                 >
                     <MapPin className="w-5 h-5 text-secondary fill-secondary/20" />
@@ -71,7 +82,7 @@ const VendorDiscoveryVisual = () => {
                         className="flex items-center gap-3 p-2 rounded-lg bg-card border shadow-sm hover:border-primary/50 transition-colors cursor-pointer"
                         whileHover={{ scale: 1.02, x: 5 }}
                     >
-                        <div className="w-8 h-8 rounded-md bg-gradient-to-br from-primary/20 to-secondary/20 flex-shrink-0" />
+                        <div className="w-8 h-8 rounded-md bg-linear-to-br from-primary/20 to-secondary/20 shrink-0" />
                         <div className="flex flex-col gap-1 flex-1">
                             <div className="flex justify-between items-center">
                                 <div className="h-2 w-20 bg-foreground/10 rounded-full" />
@@ -103,7 +114,7 @@ const OrderingSystemVisual = () => {
     return (
         <div className="flex flex-col items-center justify-center w-full h-full p-4 bg-muted/10">
             <div className="w-full max-w-[180px] bg-card rounded-xl shadow-sm border overflow-hidden">
-                <div className="h-24 bg-gradient-to-br from-orange-100 to-orange-50 dark:from-orange-900/20 dark:to-orange-800/10 p-3 flex items-end justify-end">
+                <div className="h-24 bg-linear-to-br from-orange-100 to-orange-50 dark:from-orange-900/20 dark:to-orange-800/10 p-3 flex items-end justify-end">
                     <div className="bg-background/80 backdrop-blur-sm px-2 py-1 rounded-md text-[10px] font-bold shadow-sm">
                         ₹120
                     </div>
@@ -300,7 +311,10 @@ const SubscriberAnalysisVisual = () => {
             </div>
             <div className="flex justify-between items-center pt-2 border-t">
                 <div className="flex flex-col">
-                    <span className="text-[10px] text-muted-foreground">Total Subscribers</span>
+                    <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+                        <Users className="w-3 h-3" />
+                        Total Subscribers
+                    </span>
                     <span className="text-lg font-bold text-foreground">1,248</span>
                 </div>
                 <div className="flex items-center gap-1 text-green-500 text-xs font-medium bg-green-500/10 px-2 py-1 rounded-full">
@@ -336,7 +350,7 @@ const BentoGridItem = ({
             )}
             whileHover={{ y: -5 }}
         >
-            <div className="flex flex-1 w-full h-full min-h-[8rem] rounded-2xl bg-gradient-to-br from-neutral-100 to-white dark:from-neutral-900 dark:to-neutral-800 overflow-hidden border border-border/50">
+            <div className="flex flex-1 w-full h-full min-h-32 rounded-2xl bg-linear-to-br from-neutral-100 to-white dark:from-neutral-900 dark:to-neutral-800 overflow-hidden border border-border/50">
                 {header}
             </div>
             <div className="group-hover/bento:translate-x-2 transition duration-200">
@@ -418,7 +432,7 @@ export function BentoGrid() {
     ];
 
     return (
-        <section className="py-20 bg-gradient-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))]">
+        <section className="py-20 bg-linear-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))]">
             <div className="container mx-auto px-4">
                 <div className="text-center mb-12">
                     <h2 className="text-3xl md:text-4xl font-bold text-foreground font-display mb-4">
