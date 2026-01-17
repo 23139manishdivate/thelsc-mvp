@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import { useCart } from '@/contexts/CartContext';
-import { Card } from '@/components/ui/card';
 import Button from '@/components/ui/button';
 import Layout from '@/components/Layout';
 import { Modal } from '@/components/ui/modal';
@@ -75,13 +74,48 @@ export default function OrderPage() {
             setShowSuccessModal(true);
             // Clear cart AFTER setting states to ensure modal renders
             clearCart();
-        } catch (error: any) {
-            console.error('Error placing order:', error.message || 'Unknown error');
-            console.error('Full error response:', error.response?.data);
+        } catch (error: unknown) {
+            console.error('Error placing order:', error);
 
-            // Extract detailed error message from backend
-            const backendError = error.response?.data?.detail;
-            setError(backendError || 'Failed to place order. Please try again.');
+            let errorMessage = 'Something went wrong. Please try again.';
+
+            // Robust error extraction from axios/API responses
+            if (error && typeof error === 'object') {
+                // Check for axios response structure
+                if ('response' in error) {
+                    const err = error as { response?: { data?: { detail?: string | unknown; message?: string }; status?: number } };
+                    const detail = err.response?.data?.detail;
+                    const status = err.response?.status;
+
+                    if (typeof detail === 'string') {
+                        // Backend provides clear error messages - use them directly
+                        errorMessage = detail;
+                    } else if (detail && typeof detail === 'object') {
+                        // Handle validation errors (array of objects)
+                        if (Array.isArray(detail)) {
+                            const firstError = detail[0] as { msg?: string; message?: string };
+                            errorMessage = firstError?.msg || firstError?.message || 'Validation error. Please check your order.';
+                        } else {
+                            const detailObj = detail as { msg?: string; message?: string };
+                            errorMessage = detailObj?.msg || detailObj?.message || 'An error occurred.';
+                        }
+                    } else if (err.response?.data?.message) {
+                        errorMessage = err.response.data.message;
+                    } else if (status === 401) {
+                        errorMessage = 'Session expired. Please sign in again.';
+                    } else if (status === 404) {
+                        errorMessage = 'Vendor or menu item not found.';
+                    } else if (status === 500) {
+                        errorMessage = 'Server error. Please try again in a moment.';
+                    }
+                } else if ('message' in error) {
+                    // Standard Error object
+                    const err = error as { message: string };
+                    errorMessage = err.message;
+                }
+            }
+
+            setError(errorMessage);
         } finally {
             setIsPlacingOrder(false);
         }
@@ -93,7 +127,7 @@ export default function OrderPage() {
             <div className="flex flex-col items-center text-center py-4">
                 <div className="relative mb-6">
                     <div className="absolute inset-0 bg-emerald-500/20 blur-2xl rounded-full" />
-                    <div className="relative bg-gradient-to-br from-emerald-500 to-emerald-600 p-5 rounded-full shadow-lg shadow-emerald-500/30">
+                    <div className="relative bg-linear-to-br from-emerald-500 to-emerald-600 p-5 rounded-full shadow-lg shadow-emerald-500/30">
                         <CheckCircle2 className="w-12 h-12 text-white" />
                     </div>
                 </div>
@@ -108,7 +142,7 @@ export default function OrderPage() {
                 <div className="w-full space-y-3">
                     <Button
                         onClick={handleSuccessModalClose}
-                        className="w-full h-12 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold text-base shadow-lg hover:shadow-emerald-500/20 transition-all"
+                        className="w-full h-12 rounded-xl bg-linear-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold text-base shadow-lg hover:shadow-emerald-500/20 transition-all"
                     >
                         View Active Orders
                         <ArrowRight className="w-4 h-4 ml-2" />
@@ -134,7 +168,7 @@ export default function OrderPage() {
                         Your cart is empty
                     </h1>
                     <p className="text-zinc-400 text-lg mb-8 text-center max-w-md">
-                        Looks like you haven't added any delicious meals yet. Explore our vendors to find something amazing!
+                        Looks like you haven&apos;t added any delicious meals yet. Explore our vendors to find something amazing!
                     </p>
                     <Button
                         onClick={() => router.push('/customer')}
@@ -307,14 +341,20 @@ export default function OrderPage() {
                                     </div>
 
                                     {error && (
-                                        <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-3 text-red-400 text-xs text-center">
-                                            {error}
+                                        <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-3 text-red-400 text-sm">
+                                            <div className="flex items-start gap-2">
+                                                <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                                                <div>
+                                                    <p className="font-medium">Order could not be placed</p>
+                                                    <p className="text-red-400/80 text-xs mt-1">{error}</p>
+                                                </div>
+                                            </div>
                                         </div>
                                     )}
 
                                     <Button
                                         type="submit"
-                                        className="w-full h-12 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold text-base shadow-lg hover:shadow-emerald-500/20 transition-all active:scale-[0.98]"
+                                        className="w-full h-12 rounded-xl bg-linear-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold text-base shadow-lg hover:shadow-emerald-500/20 transition-all active:scale-[0.98]"
                                         isLoading={isPlacingOrder}
                                         disabled={isPlacingOrder}
                                     >
