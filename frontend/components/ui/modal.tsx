@@ -29,6 +29,7 @@ export const Modal: React.FC<ModalProps> = ({
     const descriptionId = `modal-desc-${uniqueId}`;
     const modalRef = useRef<HTMLDivElement>(null);
     const previousActiveElement = useRef<HTMLElement | null>(null);
+    const hasInitialFocused = useRef(false);
 
     // Handle escape key press
     const handleKeyDown = useCallback((event: KeyboardEvent) => {
@@ -39,8 +40,10 @@ export const Modal: React.FC<ModalProps> = ({
 
     useEffect(() => {
         if (isOpen) {
-            // Store the previously focused element
-            previousActiveElement.current = document.activeElement as HTMLElement;
+            // Store the previously focused element only on initial open
+            if (!hasInitialFocused.current) {
+                previousActiveElement.current = document.activeElement as HTMLElement;
+            }
 
             // Prevent body scroll
             document.body.style.overflow = 'hidden';
@@ -48,9 +51,14 @@ export const Modal: React.FC<ModalProps> = ({
             // Add escape key listener
             document.addEventListener('keydown', handleKeyDown);
 
-            // Focus the modal
-            modalRef.current?.focus();
+            // Focus the modal only on initial open (not on every re-render)
+            if (!hasInitialFocused.current) {
+                modalRef.current?.focus();
+                hasInitialFocused.current = true;
+            }
         } else {
+            // Reset initial focus tracker when modal closes
+            hasInitialFocused.current = false;
             document.body.style.overflow = 'unset';
 
             // Restore focus to the previously focused element
