@@ -199,7 +199,7 @@ export default function BillingPage() {
         if (timeRange === 'month') {
             allOrders = allOrders.filter(o => isWithinInterval(new Date(o.order_date), { start: startOfMonth(now), end: endOfMonth(now) }));
         } else if (timeRange === 'week') {
-            allOrders = allOrders.filter(o => isWithinInterval(new Date(o.order_date), { start: startOfWeek(now), end: endOfWeek(now) }));
+            allOrders = allOrders.filter(o => isWithinInterval(new Date(o.order_date), { start: startOfWeek(now, { weekStartsOn: 1 }), end: endOfWeek(now, { weekStartsOn: 1 }) }));
         }
 
         // 1. Spending Trend
@@ -285,7 +285,7 @@ export default function BillingPage() {
         if (timeRange === 'month') {
             orders = orders.filter(o => isWithinInterval(new Date(o.order_date), { start: startOfMonth(now), end: endOfMonth(now) }));
         } else if (timeRange === 'week') {
-            orders = orders.filter(o => isWithinInterval(new Date(o.order_date), { start: startOfWeek(now), end: endOfWeek(now) }));
+            orders = orders.filter(o => isWithinInterval(new Date(o.order_date), { start: startOfWeek(now, { weekStartsOn: 1 }), end: endOfWeek(now, { weekStartsOn: 1 }) }));
         }
         return orders.sort((a, b) => new Date(b.order_date).getTime() - new Date(a.order_date).getTime());
     }, [billing, timeRange]);
