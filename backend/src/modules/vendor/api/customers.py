@@ -116,6 +116,9 @@ async def get_customer_directory(
     db: AsyncSession = Depends(get_db)
 ):
     """Get a comprehensive directory of all customers who have ever ordered."""
+    # Exclude cancelled orders from lifetime value and order count calculations
+    cancelled_statuses = ('cancelled', 'cancelled_by_customer', 'cancelled_by_vendor')
+    
     query = (
         select(
             Order.customer_id,
@@ -128,7 +131,10 @@ async def get_customer_directory(
         )
         .join(User, Order.customer_id == User.id)
         .outerjoin(CustomerProfile, User.id == CustomerProfile.user_id)
-        .where(Order.vendor_id == vendor.id)
+        .where(
+            Order.vendor_id == vendor.id,
+            Order.status.notin_(cancelled_statuses)  # Exclude cancelled orders
+        )
         .group_by(Order.customer_id, User.name, User.phone, CustomerProfile.default_vendor_id)
     )
     
