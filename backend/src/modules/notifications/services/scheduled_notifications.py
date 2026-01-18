@@ -47,12 +47,12 @@ class ScheduledNotificationService:
             logger.warning("[Scheduler] Already running")
             return
         
-        from src.core.database import DATABASE_URL
+        # Import the shared engine and session from database module
+        # This ensures we use the same connection config (including PGBouncer settings)
+        from src.core.database import engine, AsyncSessionLocal
         
-        self.engine = create_async_engine(DATABASE_URL)
-        self.async_session = sessionmaker(
-            self.engine, class_=AsyncSession, expire_on_commit=False
-        )
+        self.engine = engine
+        self.async_session = AsyncSessionLocal
         
         self.running = True
         self._task = asyncio.create_task(self._scheduler_loop())
@@ -67,8 +67,7 @@ class ScheduledNotificationService:
                 await self._task
             except asyncio.CancelledError:
                 pass
-        if self.engine:
-            await self.engine.dispose()
+        # Note: We don't dispose the engine since we're using the shared one from database module
         logger.info("[Scheduler] Stopped scheduled notification service")
     
     async def _scheduler_loop(self):
