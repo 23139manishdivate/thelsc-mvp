@@ -75,10 +75,10 @@ async def get_current_user(
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Token has expired")
     except jwt.PyJWTError as e:
-        logger.error(f"JWT verification failed: {e}")
+        logger.error(f"JWT verification failed: {type(e).__name__}: {e}")
         raise HTTPException(status_code=401, detail="Invalid token")
     except Exception as e:
-        logger.error(f"Authentication failed: {e}")
+        logger.error(f"Authentication failed: {type(e).__name__}: {e}")
         raise HTTPException(status_code=401, detail="Authentication failed")
 
 
