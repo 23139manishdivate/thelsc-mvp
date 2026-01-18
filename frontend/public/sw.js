@@ -2,7 +2,7 @@
 // Enhanced implementation with background sync, periodic sync, robust notification handling,
 // rich notifications, notification grouping, offline order queue, and analytics tracking
 
-const CACHE_NAME = 'thelsc-v5';
+const CACHE_NAME = 'thelsc-v6';
 const OFFLINE_PAGE = '/offline';
 
 // Extended precache list for better offline experience
@@ -33,7 +33,7 @@ let notificationQueue = [];
 
 // Install event: precache essential resources
 self.addEventListener('install', (event) => {
-  console.log('[SW] Installing service worker v5...');
+  console.log('[SW] Installing service worker v6...');
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       console.log('[SW] Precaching essential resources');
@@ -53,7 +53,7 @@ self.addEventListener('install', (event) => {
 
 // Activate event: clean up old caches
 self.addEventListener('activate', (event) => {
-  console.log('[SW] Activating service worker v5...');
+  console.log('[SW] Activating service worker v6...');
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
