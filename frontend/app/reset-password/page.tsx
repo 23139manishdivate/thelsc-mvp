@@ -1,38 +1,48 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
+import { useSignIn } from '@clerk/nextjs';
 import { useRouter, useSearchParams } from 'next/navigation';
-import api from '@/lib/api';
-import Input from '@/components/ui/input';
+import { PasswordInput } from '@/components/auth/PasswordInput';
+import { OTPInput } from '@/components/auth/OTPInput';
 import Button from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { Lock, Eye, EyeOff, CheckCircle2, XCircle } from 'lucide-react';
+import { Lock, CheckCircle2, XCircle, ArrowLeft, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { validatePassword } from '@/lib/validation/password';
 
-export default function ResetPasswordPage() {
+/**
+ * Reset Password Page using Clerk's Password Reset Flow
+ * 
+ * Flow:
+ * 1. User receives a 6-digit code via email (from forgot-password page)
+ * 2. User enters the code and new password
+ * 3. Password is reset via Clerk
+ * 4. User is redirected to login
+ */
+function ResetPasswordContent() {
     const t = useTranslations();
     const router = useRouter();
     const searchParams = useSearchParams();
+    const { isLoaded, signIn, setActive } = useSignIn();
 
-    const [token, setToken] = useState('');
+    // Form state
+    const [code, setCode] = useState('');
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
-    const [showPassword, setShowPassword] = useState(false);
-    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
+    const [email, setEmail] = useState('');
 
     useEffect(() => {
-        // Get token from URL query parameter
-        const tokenParam = searchParams.get('token');
-        if (tokenParam) {
-            setToken(tokenParam);
-        } else {
-            setError(t('auth.resetPassword.errors.noToken'));
+        // Get email from URL query parameter (passed from forgot-password page)
+        const emailParam = searchParams.get('email');
+        if (emailParam) {
+            setEmail(emailParam);
         }
-    }, [searchParams, t]);
+    }, [searchParams]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -40,8 +50,8 @@ export default function ResetPasswordPage() {
         setSuccess(false);
 
         // Validation
-        if (!token) {
-            setError(t('auth.resetPassword.errors.noToken'));
+        if (!code || code.length !== 6) {
+            setError('Please enter the 6-digit code from your email');
             return;
         }
 
@@ -50,8 +60,10 @@ export default function ResetPasswordPage() {
             return;
         }
 
-        if (password.length < 6) {
-            setError(t('auth.resetPassword.errors.passwordTooShort'));
+        // Validate password with our custom validator
+        const passwordValidation = validatePassword(password);
+        if (!passwordValidation.isValid) {
+            setError(passwordValidation.errors[0] || 'Password does not meet requirements');
             return;
         }
 
@@ -60,33 +72,84 @@ export default function ResetPasswordPage() {
             return;
         }
 
+        if (!isLoaded || !signIn) {
+            setError('Authentication service is loading. Please wait.');
+            return;
+        }
+
         setIsLoading(true);
 
         try {
-            // Reset password
-            await api.resetPassword({ token, new_password: password });
+            // Attempt to reset the password with Clerk
+            const result = await signIn.attemptFirstFactor({
+                strategy: 'reset_password_email_code',
+                code,
+                password,
+            });
 
-            setSuccess(true);
-            // Redirect to login after 3 seconds
-            setTimeout(() => {
-                router.push('/login');
-            }, 3000);
+            if (result.status === 'complete') {
+                setSuccess(true);
+
+                // Set the active session if one was created
+                if (result.createdSessionId) {
+                    await setActive({ session: result.createdSessionId });
+                }
+
+                // Redirect to login after 3 seconds
+                setTimeout(() => {
+                    router.push('/login');
+                }, 3000);
+            } else if (result.status === 'needs_second_factor') {
+                // 2FA would be handled here
+                setError('Two-factor authentication is required. Please contact support.');
+            } else {
+                setError('Password reset incomplete. Please try again.');
+            }
         } catch (err: unknown) {
             console.error('Reset password error:', err);
-            const errorObj = err as { response?: { data?: { detail?: string | unknown } }; message?: string };
-            const errorMessage = (errorObj.response?.data?.detail as string) || errorObj.message || t('auth.resetPassword.errors.resetFailed');
-            setError(typeof errorMessage === 'string' ? errorMessage : JSON.stringify(errorMessage));
+
+            const clerkError = err as { errors?: { code?: string; message?: string }[] };
+            const errorCode = clerkError.errors?.[0]?.code;
+
+            // Handle specific Clerk errors
+            if (errorCode === 'form_code_incorrect') {
+                setError('Incorrect code. Please check and try again.');
+            } else if (errorCode === 'verification_expired') {
+                setError('Code has expired. Please request a new one.');
+            } else if (errorCode === 'form_password_pwned') {
+                setError('This password has been compromised. Please choose a different one.');
+            } else if (errorCode === 'form_password_validation_failed') {
+                setError('Password does not meet requirements. Please check the requirements below.');
+            } else if (clerkError.errors?.[0]?.message) {
+                setError(clerkError.errors[0].message);
+            } else {
+                setError(t('auth.resetPassword.errors.resetFailed'));
+            }
         } finally {
             setIsLoading(false);
         }
     };
+
+    // Handle code input change
+    const handleCodeChange = (value: string) => {
+        setCode(value);
+        setError('');
+    };
+
+    // Show loading state while Clerk loads
+    if (!isLoaded) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))]">
+                <Loader2 className="w-8 h-8 animate-spin text-[hsl(var(--primary))]" />
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))] px-4 py-12">
             <div className="w-full max-w-md animate-fade-in">
                 {/* Logo/Brand */}
                 <div className="text-center mb-8">
-
                     <h1 className="text-3xl text-[hsl(var(--foreground))] font-(--font-display)">
                         {t('auth.resetPassword.title')}
                     </h1>
@@ -95,7 +158,7 @@ export default function ResetPasswordPage() {
                     </p>
                 </div>
 
-                <Card className=" rounded-4xl! border-white/55 bg-white/60 shadow-[0_25px_70px_rgba(0,0,0,0.14)] backdrop-blur-2xl ring-1 ring-white/40 dark:border-white/15 dark:bg-white/5 dark:ring-white/10">
+                <Card className="rounded-4xl! border-white/55 bg-white/60 shadow-[0_25px_70px_rgba(0,0,0,0.14)] backdrop-blur-2xl ring-1 ring-white/40 dark:border-white/15 dark:bg-white/5 dark:ring-white/10">
                     <CardHeader className="pb-3">
                         <CardTitle>
                             <div className="flex items-center gap-2">
@@ -104,7 +167,7 @@ export default function ResetPasswordPage() {
                             </div>
                         </CardTitle>
                         <CardDescription className="text-[15px]">
-                            {t('auth.resetPassword.cardDescription')}
+                            {email ? `Enter the code sent to ${email}` : t('auth.resetPassword.cardDescription')}
                         </CardDescription>
                     </CardHeader>
 
@@ -133,82 +196,66 @@ export default function ResetPasswordPage() {
                                 </div>
                             </div>
                         ) : (
-                            <form onSubmit={handleSubmit} className="space-y-4">
-                                {/* Password Input */}
-                                <div className="relative">
-                                    <Input
-                                        type={showPassword ? "text" : "password"}
-                                        label={t('auth.resetPassword.passwordLabel')}
-                                        placeholder={t('auth.resetPassword.passwordPlaceholder')}
-                                        value={password}
-                                        onChange={(e) => setPassword(e.target.value)}
-                                        error={error && !confirmPassword ? error : ''}
-                                        required
-                                        disabled={isLoading || !token}
-                                        className="pr-10"
+                            <form onSubmit={handleSubmit} className="space-y-6">
+                                {/* Verification Code */}
+                                <div className="space-y-2">
+                                    <label className="text-sm font-medium text-[hsl(var(--foreground))]">
+                                        Verification Code
+                                    </label>
+                                    <OTPInput
+                                        value={code}
+                                        onChange={handleCodeChange}
+                                        onComplete={() => { }}
+                                        error=""
+                                        disabled={isLoading}
+                                        autoFocus
                                     />
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowPassword(!showPassword)}
-                                        className="absolute right-3 top-10 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors"
-                                        aria-label={showPassword ? "Hide password" : "Show password"}
-                                    >
-                                        {showPassword ? (
-                                            <EyeOff className="w-5 h-5" />
-                                        ) : (
-                                            <Eye className="w-5 h-5" />
-                                        )}
-                                    </button>
+                                    <p className="text-xs text-[hsl(var(--muted-foreground))]">
+                                        Enter the 6-digit code sent to your email
+                                    </p>
                                 </div>
 
+                                {/* New Password Input */}
+                                <PasswordInput
+                                    label={t('auth.resetPassword.passwordLabel')}
+                                    value={password}
+                                    onChange={(e) => {
+                                        setPassword(e.target.value);
+                                        setError('');
+                                    }}
+                                    showStrengthIndicator
+                                    required
+                                    disabled={isLoading}
+                                    autoComplete="new-password"
+                                    placeholder={t('auth.resetPassword.passwordPlaceholder')}
+                                />
+
                                 {/* Confirm Password Input */}
-                                <div className="relative">
-                                    <Input
-                                        type={showConfirmPassword ? "text" : "password"}
+                                <div className="space-y-2">
+                                    <PasswordInput
                                         label={t('auth.resetPassword.confirmPasswordLabel')}
-                                        placeholder={t('auth.resetPassword.confirmPasswordPlaceholder')}
                                         value={confirmPassword}
-                                        onChange={(e) => setConfirmPassword(e.target.value)}
-                                        error={error && confirmPassword ? error : ''}
+                                        onChange={(e) => {
+                                            setConfirmPassword(e.target.value);
+                                            setError('');
+                                        }}
+                                        error={password && confirmPassword && password !== confirmPassword
+                                            ? 'Passwords do not match'
+                                            : ''
+                                        }
                                         required
-                                        disabled={isLoading || !token}
-                                        className="pr-10"
+                                        disabled={isLoading}
+                                        autoComplete="new-password"
+                                        placeholder={t('auth.resetPassword.confirmPasswordPlaceholder')}
                                     />
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                                        className="absolute right-3 top-10 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors"
-                                        aria-label={showConfirmPassword ? "Hide password" : "Show password"}
-                                    >
-                                        {showConfirmPassword ? (
-                                            <EyeOff className="w-5 h-5" />
-                                        ) : (
-                                            <Eye className="w-5 h-5" />
-                                        )}
-                                    </button>
                                 </div>
 
                                 {/* Error Message */}
-                                {error && password && confirmPassword && (
+                                {error && (
                                     <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md">
                                         <div className="flex items-start gap-2">
                                             <XCircle className="w-5 h-5 text-red-600 dark:text-red-400 mt-0.5 shrink-0" />
                                             <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* Token Error */}
-                                {!token && (
-                                    <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md">
-                                        <div className="flex items-start gap-2">
-                                            <XCircle className="w-5 h-5 text-red-600 dark:text-red-400 mt-0.5 shrink-0" />
-                                            <div>
-                                                <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
-                                                <p className="text-sm text-red-600 dark:text-red-400 mt-1">
-                                                    {t('auth.resetPassword.errors.invalidLink')}
-                                                </p>
-                                            </div>
                                         </div>
                                     </div>
                                 )}
@@ -218,14 +265,15 @@ export default function ResetPasswordPage() {
                                     type="submit"
                                     className="w-full"
                                     isLoading={isLoading}
-                                    disabled={isLoading || !token}
+                                    disabled={isLoading || code.length !== 6 || !password || !confirmPassword}
                                 >
                                     {t('auth.resetPassword.buttonText')}
                                 </Button>
 
                                 {/* Back to Login Link */}
                                 <div className="text-center">
-                                    <Link href="/login" className="text-sm text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]">
+                                    <Link href="/login" className="text-sm text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] inline-flex items-center gap-1">
+                                        <ArrowLeft className="w-4 h-4" />
                                         {t('auth.resetPassword.backToLogin')}
                                     </Link>
                                 </div>
@@ -238,3 +286,15 @@ export default function ResetPasswordPage() {
     );
 }
 
+// Wrap in Suspense for useSearchParams
+export default function ResetPasswordPage() {
+    return (
+        <Suspense fallback={
+            <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))]">
+                <Loader2 className="w-8 h-8 animate-spin text-[hsl(var(--primary))]" />
+            </div>
+        }>
+            <ResetPasswordContent />
+        </Suspense>
+    );
+}

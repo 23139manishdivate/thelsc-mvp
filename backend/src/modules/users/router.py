@@ -11,6 +11,7 @@ import logging
 
 # Updated imports
 from src.core.database import get_db
+from src.core.audit_logger import audit_user_sync
 from src.shared.models import User, Vendor, CustomerProfile
 from src.shared.schemas import UserSyncRequest, UserSyncResponse, ClerkUserResponse
 # Use the local re-export (or direct module import) - let's use the new location directly
@@ -45,22 +46,20 @@ async def sync_user(
         if request.phone:
             user.phone = request.phone
     else:
+        # Check if user exists by email (might have different or null clerk_id)
         email_check = await db.execute(select(User).where(User.email == request.email))
         existing_email_user = email_check.scalar_one_or_none()
         
         if existing_email_user:
-            if existing_email_user.clerk_id is None:
-                logger.info(f"Linking existing user {existing_email_user.email} to Clerk account {clerk_id}")
-                existing_email_user.clerk_id = clerk_id
-                existing_email_user.name = request.name
-                if request.phone:
-                    existing_email_user.phone = request.phone
-                user = existing_email_user
-            else:
-                raise HTTPException(
-                    status_code=400,
-                    detail="This email is already registered with a different account."
-                )
+            # User exists with this email - link/update the clerk_id
+            # This handles OAuth after password reset, or any Clerk account linking scenario
+            old_clerk_id = existing_email_user.clerk_id
+            logger.info(f"Linking user {existing_email_user.email} to Clerk account. Old clerk_id: {old_clerk_id}, New: {clerk_id}")
+            existing_email_user.clerk_id = clerk_id
+            existing_email_user.name = request.name
+            if request.phone:
+                existing_email_user.phone = request.phone
+            user = existing_email_user
         else:
             logger.info(f"Creating new {request.role} user: {request.email}")
             is_new_user = True
@@ -96,6 +95,15 @@ async def sync_user(
     
     await db.commit()
     await db.refresh(user)
+    
+    # Log the sync event for audit trail
+    audit_user_sync(
+        user_email=user.email,
+        user_id=str(user.id),
+        clerk_id=user.clerk_id,
+        is_new_user=is_new_user,
+        role=user.role
+    )
     
     return UserSyncResponse(
         id=str(user.id),
@@ -151,3 +159,31 @@ async def check_phone_exists(
     return {
         "exists": user is not None
     }
+
+
+@router.get("/check-exists")
+async def check_user_exists(
+    email: str,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Check if a user exists with the given email.
+    Used for OAuth sign-in validation to ensure user has registered first.
+    
+    This endpoint is intentionally unauthenticated to allow pre-auth checks.
+    """
+    if not email:
+        return {
+            "exists": False,
+            "has_password": False
+        }
+    
+    result = await db.execute(select(User).where(User.email == email))
+    user = result.scalar_one_or_none()
+    
+    return {
+        "exists": user is not None,
+        "has_password": bool(user.hashed_password) if user else False,
+        "has_clerk_id": bool(user.clerk_id) if user else False
+    }
+

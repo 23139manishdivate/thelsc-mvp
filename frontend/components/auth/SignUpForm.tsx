@@ -4,31 +4,12 @@ import React, { useState, useCallback } from 'react';
 import { useSignUp } from '@clerk/nextjs';
 import { useRouter } from 'next/navigation';
 import { OTPInput } from './OTPInput';
+import { PasswordInput } from './PasswordInput';
 import Input from '@/components/ui/input';
 import Button from '@/components/ui/button';
 import { Mail, ArrowLeft, Loader2, User, Store, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
-
-const GoogleIcon = (props: React.SVGProps<SVGSVGElement>) => (
-    <svg viewBox="0 0 24 24" {...props}>
-        <path
-            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-            fill="#4285F4"
-        />
-        <path
-            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-            fill="#34A853"
-        />
-        <path
-            d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-            fill="#FBBC05"
-        />
-        <path
-            d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-            fill="#EA4335"
-        />
-    </svg>
-);
+import { validatePassword, getSecureAuthErrorMessage } from '@/lib/validation/password';
 
 type SignUpStep = 'role' | 'details' | 'otp';
 type UserRole = 'customer' | 'vendor';
@@ -63,14 +44,16 @@ const roleOptions: RoleOption[] = [
 ];
 
 /**
- * Custom Sign-Up Form using Clerk's Email OTP Strategy
+ * Custom Sign-Up Form using Clerk with Password + Email OTP Verification
  * 
  * Flow:
  * 1. User selects role (customer or vendor)
- * 2. User enters first name, last name, email, and phone number (mandatory)
- * 3. Clerk sends OTP to email
+ * 2. User enters first name, last name, email, PASSWORD, and phone number (mandatory)
+ * 3. Clerk sends OTP to email for verification
  * 4. User enters OTP
- * 5. Account is created with role and phone metadata
+ * 5. Account is created with password, role, and phone metadata
+ * 
+ * Note: Google OAuth is NOT available on sign-up to ensure phone number collection.
  */
 export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
     const { isLoaded, signUp, setActive } = useSignUp();
@@ -82,16 +65,12 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
     const [email, setEmail] = useState('');
     const [firstName, setFirstName] = useState('');
     const [lastName, setLastName] = useState('');
+    const [password, setPassword] = useState('');
     const [phone, setPhone] = useState('');
     const [otp, setOtp] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
     const [fieldErrors, setFieldErrors] = useState<{ [key: string]: string }>({});
-
-    // Note: Session duration is controlled by Clerk Dashboard settings:
-    // - Session lifetime: 7 days (when "Keep me signed in" is checked in Clerk)
-    // - Inactivity timeout: 24 hours
-    // These are premium features available only in development instances.
 
     // Get redirect URL based on role
     const getRedirectUrl = useCallback(() => {
@@ -105,6 +84,7 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
         return cleaned.length === 10;
     };
 
+    // Check if phone already exists in backend
     const checkPhoneExists = async (phoneNumber: string): Promise<boolean> => {
         try {
             const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000';
@@ -120,21 +100,6 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
         }
     };
 
-    const handleGoogleSignUp = () => {
-        if (!isLoaded || !signUp) return;
-        // Pass the selected role in metadata, though if they sign up with Google, 
-        // they might skip phone verification enforced by our form.
-        // For now, we allow it.
-        signUp.authenticateWithRedirect({
-            strategy: 'oauth_google',
-            redirectUrl: '/sso-callback',
-            redirectUrlComplete: getRedirectUrl(),
-            unsafeMetadata: {
-                role: selectedRole
-            }
-        });
-    };
-
     // Step 1: Select role
     const handleSelectRole = (role: UserRole) => {
         setSelectedRole(role);
@@ -143,7 +108,7 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
         setFieldErrors({});
     };
 
-    // Step 2: Create account and send OTP
+    // Step 2: Create account with password and send OTP
     const handleSendOTP = useCallback(async (e: React.FormEvent) => {
         e.preventDefault();
 
@@ -174,6 +139,12 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
             errors.email = 'Please enter a valid email address';
         }
 
+        // Password validation with our custom validator
+        const passwordValidation = validatePassword(password);
+        if (!passwordValidation.isValid) {
+            errors.password = passwordValidation.errors[0] || 'Please enter a valid password';
+        }
+
         // Phone is mandatory
         if (!phone) {
             errors.phone = 'Phone number is required';
@@ -201,10 +172,10 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
                 return;
             }
 
-            // Create sign-up attempt with all required fields
-            // Clerk expects firstName and lastName as separate parameters
+            // Create sign-up attempt with password
             await signUp.create({
                 emailAddress: email,
+                password: password,
                 firstName: firstName.trim(),
                 lastName: lastName.trim(),
                 unsafeMetadata: {
@@ -223,19 +194,26 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
             console.error('Error creating account:', err);
 
             const clerkError = err as { errors?: { code?: string; message?: string; meta?: { paramName?: string } }[] };
+            const errorCode = clerkError.errors?.[0]?.code;
 
             // Handle specific Clerk errors
-            if (clerkError.errors?.[0]?.code === 'form_identifier_exists') {
+            if (errorCode === 'form_identifier_exists') {
                 setError('An account with this email already exists. Please sign in instead.');
-            } else if (clerkError.errors?.[0]?.code === 'form_param_format_invalid') {
+            } else if (errorCode === 'form_password_pwned') {
+                setFieldErrors({ password: 'This password has been compromised in a data breach. Please choose a different one.' });
+            } else if (errorCode === 'form_password_validation_failed' || errorCode === 'form_password_size_in_bytes_exceeded') {
+                setFieldErrors({ password: 'Password does not meet requirements. Please check the requirements below.' });
+            } else if (errorCode === 'form_param_format_invalid') {
                 // Handle format errors for specific fields
-                const paramName = clerkError.errors[0]?.meta?.paramName;
+                const paramName = clerkError.errors?.[0]?.meta?.paramName;
                 if (paramName === 'first_name') {
                     setFieldErrors({ firstName: 'Please enter a valid first name' });
                 } else if (paramName === 'last_name') {
                     setFieldErrors({ lastName: 'Please enter a valid last name' });
+                } else if (paramName === 'password') {
+                    setFieldErrors({ password: 'Please enter a valid password' });
                 } else {
-                    setError(clerkError.errors[0].message || 'Invalid format. Please check your inputs.');
+                    setError(clerkError.errors?.[0]?.message || 'Invalid format. Please check your inputs.');
                 }
             } else if (clerkError.errors?.[0]?.message) {
                 setError(clerkError.errors[0].message);
@@ -245,7 +223,7 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
         } finally {
             setIsLoading(false);
         }
-    }, [isLoaded, signUp, email, firstName, lastName, phone, selectedRole]);
+    }, [isLoaded, signUp, email, firstName, lastName, password, phone, selectedRole]);
 
     // Step 3: Verify OTP and complete sign-up
     const handleVerifyOTP = useCallback(async (code: string) => {
@@ -260,7 +238,6 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
             });
 
             console.log('Sign-up status:', signUpAttempt.status);
-            console.log('Sign-up object:', signUpAttempt);
 
             if (signUpAttempt.status === 'complete') {
                 // Set the active session
@@ -272,10 +249,8 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
                 // Check what's missing
                 const missingFields = signUpAttempt.requiredFields || [];
                 console.log('Missing fields:', missingFields);
-                console.log('Unverified fields:', signUpAttempt.unverifiedFields);
 
                 // If there are unmet requirements, try to complete them
-                // For now, let's check if it's just about setting the active session
                 if (signUpAttempt.createdSessionId) {
                     await setActive({ session: signUpAttempt.createdSessionId });
                     router.push('/sso-callback');
@@ -285,7 +260,6 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
                     setError(`Please complete your profile. Missing: ${fieldsStr || 'additional verification'}`);
                 }
             } else {
-                // Handle other statuses
                 console.log('Unexpected sign-up status:', signUpAttempt.status);
                 setError(`Sign-up incomplete. Status: ${signUpAttempt.status}`);
             }
@@ -293,20 +267,12 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
             console.error('Error verifying OTP:', err);
 
             const clerkError = err as { errors?: { code?: string; message?: string }[] };
+            const errorCode = clerkError.errors?.[0]?.code;
 
-            if (clerkError.errors?.[0]?.code === 'form_code_incorrect') {
-                setError('Incorrect code. Please try again.');
+            setError(getSecureAuthErrorMessage(errorCode));
+
+            if (errorCode === 'form_code_incorrect' || errorCode === 'verification_expired') {
                 setOtp('');
-            } else if (clerkError.errors?.[0]?.code === 'verification_expired') {
-                setError('Code expired. Please request a new one.');
-                setOtp('');
-            } else if (clerkError.errors?.[0]?.code === 'verification_already_verified') {
-                // The email is already verified, try to complete sign-up
-                setError('Email already verified. Click Create Account to continue.');
-            } else if (clerkError.errors?.[0]?.message) {
-                setError(clerkError.errors[0].message);
-            } else {
-                setError('Verification failed. Please try again.');
             }
         } finally {
             setIsLoading(false);
@@ -420,27 +386,11 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
                 </div>
             )}
 
-            {/* Details Step (First Name, Last Name, Email, Phone) */}
+            {/* Details Step (First Name, Last Name, Email, Password, Phone) */}
             {step === 'details' && (
                 <div className="space-y-4">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        onClick={handleGoogleSignUp}
-                        className="w-full bg-[#2C2C2C] border-none text-white hover:bg-[#3C3C3C] hover:text-white h-11 relative mb-4"
-                    >
-                        <GoogleIcon className="w-5 h-5 absolute left-4" />
-                        <span>Sign up with Google</span>
-                    </Button>
-
-                    <div className="relative my-6">
-                        <div className="absolute inset-0 flex items-center">
-                            <span className="w-full border-t border-white/10"></span>
-                        </div>
-                        <div className="relative flex justify-center text-xs uppercase">
-                            <span className="bg-[#121212] px-2 text-white/50">Or</span>
-                        </div>
-                    </div>
+                    {/* NOTE: Google OAuth is intentionally NOT shown here */}
+                    {/* This ensures users must provide phone number during sign-up */}
 
                     <form onSubmit={handleSendOTP} className="space-y-4">
                         {/* Back button (if role wasn't pre-selected) */}
@@ -481,6 +431,7 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
                                     }}
                                     error={fieldErrors.firstName}
                                     required
+                                    autoComplete="given-name"
                                     className="bg-[#1C1C1C] border-none text-white placeholder:text-white/30 h-11 focus:ring-emerald-500/50 focus:bg-[#252525]"
                                 />
 
@@ -512,6 +463,21 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
                                 error={fieldErrors.email}
                                 required
                                 autoComplete="email"
+                                className="bg-[#1C1C1C] border-none text-white placeholder:text-white/30 h-11 focus:ring-emerald-500/50 focus:bg-[#252525]"
+                            />
+
+                            {/* Password field with strength indicator */}
+                            <PasswordInput
+                                label="Password"
+                                value={password}
+                                onChange={(e) => {
+                                    setPassword(e.target.value);
+                                    setFieldErrors({ ...fieldErrors, password: '' });
+                                }}
+                                error={fieldErrors.password}
+                                showStrengthIndicator
+                                required
+                                autoComplete="new-password"
                                 className="bg-[#1C1C1C] border-none text-white placeholder:text-white/30 h-11 focus:ring-emerald-500/50 focus:bg-[#252525]"
                             />
 
@@ -551,7 +517,7 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
                             type="submit"
                             className="w-full bg-emerald-500 text-white hover:bg-emerald-600 font-semibold h-11 disabled:bg-[#1C1C1C] disabled:text-white/20 disabled:cursor-not-allowed transition-all duration-300"
                             isLoading={isLoading}
-                            disabled={isLoading || !email || !firstName || !lastName || !phone}
+                            disabled={isLoading || !email || !firstName || !lastName || !password || !phone}
                         >
                             {isLoading ? 'Creating account...' : 'Continue'}
                         </Button>

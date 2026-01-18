@@ -32,12 +32,12 @@ import {
 } from 'recharts';
 import { useAuth } from '@/contexts/AuthContext';
 import { motion } from 'framer-motion';
-import { format, isWithinInterval, startOfMonth, endOfMonth, startOfWeek, endOfWeek } from 'date-fns';
+import { format, isWithinInterval, startOfMonth, endOfMonth, startOfWeek, endOfWeek, subMonths } from 'date-fns';
 import { cn } from '@/lib/utils'; // Assuming you have a utility for merging classes
 
 // --- Types & Interfaces ---
 
-type TimeRange = 'all' | 'month' | 'week';
+type TimeRange = 'lastMonth' | 'month' | 'week';
 
 interface OrderItem {
     quantity: number;
@@ -163,7 +163,7 @@ export default function BillingPage() {
     const [billing, setBilling] = useState<BillingResponse | null>(null); // Type might need adjustment based on API response
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [timeRange, setTimeRange] = useState<TimeRange>('all');
+    const [timeRange, setTimeRange] = useState<TimeRange>('month');
 
     // Load data
     const loadData = async () => {
@@ -200,6 +200,10 @@ export default function BillingPage() {
             allOrders = allOrders.filter(o => isWithinInterval(new Date(o.order_date), { start: startOfMonth(now), end: endOfMonth(now) }));
         } else if (timeRange === 'week') {
             allOrders = allOrders.filter(o => isWithinInterval(new Date(o.order_date), { start: startOfWeek(now, { weekStartsOn: 1 }), end: endOfWeek(now, { weekStartsOn: 1 }) }));
+        } else if (timeRange === 'lastMonth') {
+            const lastMonthStart = startOfMonth(subMonths(now, 1));
+            const lastMonthEnd = endOfMonth(subMonths(now, 1));
+            allOrders = allOrders.filter(o => isWithinInterval(new Date(o.order_date), { start: lastMonthStart, end: lastMonthEnd }));
         }
 
         // 1. Spending Trend
@@ -286,6 +290,10 @@ export default function BillingPage() {
             orders = orders.filter(o => isWithinInterval(new Date(o.order_date), { start: startOfMonth(now), end: endOfMonth(now) }));
         } else if (timeRange === 'week') {
             orders = orders.filter(o => isWithinInterval(new Date(o.order_date), { start: startOfWeek(now, { weekStartsOn: 1 }), end: endOfWeek(now, { weekStartsOn: 1 }) }));
+        } else if (timeRange === 'lastMonth') {
+            const lastMonthStart = startOfMonth(subMonths(now, 1));
+            const lastMonthEnd = endOfMonth(subMonths(now, 1));
+            orders = orders.filter(o => isWithinInterval(new Date(o.order_date), { start: lastMonthStart, end: lastMonthEnd }));
         }
         return orders.sort((a, b) => new Date(b.order_date).getTime() - new Date(a.order_date).getTime());
     }, [billing, timeRange]);
@@ -344,7 +352,7 @@ export default function BillingPage() {
                     </div>
 
                     <div className="flex items-center gap-2 bg-zinc-900/50 p-1 rounded-xl border border-white/10 backdrop-blur-md self-start md:self-auto">
-                        {(['all', 'month', 'week'] as const).map((range) => (
+                        {(['lastMonth', 'month', 'week'] as const).map((range) => (
                             <button
                                 key={range}
                                 onClick={() => setTimeRange(range)}
@@ -355,7 +363,7 @@ export default function BillingPage() {
                                         : "text-zinc-500 hover:text-white hover:bg-white/5"
                                 )}
                             >
-                                {range === 'all' ? 'All Time' : range === 'month' ? 'This Month' : 'This Week'}
+                                {range === 'lastMonth' ? 'Last Month' : range === 'month' ? 'This Month' : 'This Week'}
                             </button>
                         ))}
                     </div>

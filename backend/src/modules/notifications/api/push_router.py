@@ -37,19 +37,22 @@ async def subscribe_to_push(
 ):
     logger = logging.getLogger(__name__)
     
+    # Capture user_id immediately to avoid session access issues
+    user_id = current_user.id
+    
     try:
-        logger.info(f"[Push] Subscribe request for user {current_user.id}, endpoint: {subscription.endpoint[:50]}...")
+        logger.info(f"[Push] Subscribe request for user {user_id}, endpoint: {subscription.endpoint[:50]}...")
         
         existing_result = await db.execute(
             select(PushSubscription).where(
-                PushSubscription.user_id == current_user.id,
+                PushSubscription.user_id == user_id,
                 PushSubscription.endpoint == subscription.endpoint
             )
         )
         existing = existing_result.scalar_one_or_none()
         
         if existing:
-            logger.info(f"[Push] Updating existing subscription for user {current_user.id}")
+            logger.info(f"[Push] Updating existing subscription for user {user_id}")
             existing.p256dh_key = subscription.keys.p256dh
             existing.auth_key = subscription.keys.auth
             existing.last_used_at = get_ist_now()
@@ -67,9 +70,9 @@ async def subscribe_to_push(
                 last_used_at=existing.last_used_at
             )
         else:
-            logger.info(f"[Push] Creating new subscription for user {current_user.id}")
+            logger.info(f"[Push] Creating new subscription for user {user_id}")
             new_subscription = PushSubscription(
-                user_id=current_user.id,
+                user_id=user_id,
                 endpoint=subscription.endpoint,
                 p256dh_key=subscription.keys.p256dh,
                 auth_key=subscription.keys.auth,
@@ -80,7 +83,7 @@ async def subscribe_to_push(
             await db.commit()
             await db.refresh(new_subscription)
             
-            logger.info(f"[Push] Successfully created subscription {new_subscription.id} for user {current_user.id}")
+            logger.info(f"[Push] Successfully created subscription {new_subscription.id} for user {user_id}")
             return PushSubscriptionResponse(
                 id=new_subscription.id,
                 endpoint=new_subscription.endpoint,
@@ -91,7 +94,7 @@ async def subscribe_to_push(
     except Exception as e:
         await db.rollback()
         import traceback
-        logger.error(f"[Push] Failed to store subscription for user {current_user.id}: {type(e).__name__}: {e}")
+        logger.error(f"[Push] Failed to store subscription for user {user_id}: {type(e).__name__}: {e}")
         logger.error(f"[Push] Traceback: {traceback.format_exc()}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

@@ -4,10 +4,11 @@ import React, { useState, useCallback } from 'react';
 import { useSignIn } from '@clerk/nextjs';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { OTPInput } from './OTPInput';
+import { SimplePasswordInput } from './PasswordInput';
 import Input from '@/components/ui/input';
 import Button from '@/components/ui/button';
-import { Mail, ArrowLeft, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { getSecureAuthErrorMessage } from '@/lib/validation/password';
 
 const GoogleIcon = (props: React.SVGProps<SVGSVGElement>) => (
     <svg viewBox="0 0 24 24" {...props}>
@@ -30,8 +31,6 @@ const GoogleIcon = (props: React.SVGProps<SVGSVGElement>) => (
     </svg>
 );
 
-type SignInStep = 'email' | 'otp';
-
 interface SignInFormProps {
     /** Where to redirect after successful sign-in */
     redirectTo?: string;
@@ -40,12 +39,18 @@ interface SignInFormProps {
 }
 
 /**
- * Custom Sign-In Form using Clerk's Email OTP Strategy
+ * Custom Sign-In Form using Clerk with Password Authentication
  * 
  * Flow:
- * 1. User enters email
- * 2. Clerk sends OTP to email
- * 3. User enters OTP
+ * 1. User enters email and password
+ * 2. User clicks Sign In
+ * 3. Session is created and user is redirected
+ * 
+ * OR
+ * 
+ * 1. User clicks "Continue with Google" (for existing users only)
+ * 2. Google OAuth flow
+ * 3. SSO callback validates user exists
  * 4. Session is created and user is redirected
  */
 export function SignInForm({ redirectTo, role = 'customer' }: SignInFormProps) {
@@ -53,23 +58,19 @@ export function SignInForm({ redirectTo, role = 'customer' }: SignInFormProps) {
     const router = useRouter();
 
     // Form state
-    const [step, setStep] = useState<SignInStep>('email');
     const [email, setEmail] = useState('');
-    const [otp, setOtp] = useState('');
+    const [password, setPassword] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
     const [showSignUpLink, setShowSignUpLink] = useState(false);
-
-    // Note: Session duration is controlled by Clerk Dashboard settings:
-    // - Session lifetime: 7 days (when "Keep me signed in" is checked in Clerk)
-    // - Inactivity timeout: 24 hours
-    // These are premium features available only in development instances.
 
     const getRedirectUrl = useCallback(() => {
         if (redirectTo) return redirectTo;
         return role === 'vendor' ? '/vendor' : '/customer';
     }, [redirectTo, role]);
 
+    // Handle Google OAuth Sign-In
+    // Note: The SSO callback page will validate that the user exists
     const handleGoogleSignIn = () => {
         if (!isLoaded || !signIn) return;
         signIn.authenticateWithRedirect({
@@ -79,8 +80,8 @@ export function SignInForm({ redirectTo, role = 'customer' }: SignInFormProps) {
         });
     };
 
-    // Step 1: Send OTP to email
-    const handleSendOTP = useCallback(async (e: React.FormEvent) => {
+    // Handle Password Sign-In
+    const handlePasswordSignIn = useCallback(async (e: React.FormEvent) => {
         e.preventDefault();
 
         if (!isLoaded || !signIn) {
@@ -101,59 +102,16 @@ export function SignInForm({ redirectTo, role = 'customer' }: SignInFormProps) {
                 return;
             }
 
-            // Start sign-in with email code
-            const signInAttempt = await signIn.create({
-                identifier: email,
-            });
-
-            // Find the email code strategy
-            const emailCodeFactor = signInAttempt.supportedFirstFactors?.find(
-                (factor) => factor.strategy === 'email_code'
-            );
-
-            if (!emailCodeFactor || !('emailAddressId' in emailCodeFactor)) {
-                setError('Email verification is not available. Please contact support.');
+            if (!password) {
+                setError('Please enter your password');
                 setIsLoading(false);
                 return;
             }
 
-            // Send the OTP
-            await signIn.prepareFirstFactor({
-                strategy: 'email_code',
-                emailAddressId: (emailCodeFactor as { emailAddressId: string }).emailAddressId,
-            });
-
-            setStep('otp');
-        } catch (err: unknown) {
-            console.error('Error sending OTP:', err);
-
-            const clerkError = err as { errors?: { code?: string; message?: string }[] };
-
-            // Handle specific Clerk errors
-            if (clerkError.errors?.[0]?.code === 'form_identifier_not_found') {
-                setError('No account found with this email.');
-                setShowSignUpLink(true);
-            } else if (clerkError.errors?.[0]?.message) {
-                setError(clerkError.errors[0].message);
-            } else {
-                setError('Failed to send verification code. Please try again.');
-            }
-        } finally {
-            setIsLoading(false);
-        }
-    }, [isLoaded, signIn, email]);
-
-    // Step 2: Verify OTP
-    const handleVerifyOTP = useCallback(async (code: string) => {
-        if (!isLoaded || !signIn) return;
-
-        setIsLoading(true);
-        setError('');
-
-        try {
-            const signInAttempt = await signIn.attemptFirstFactor({
-                strategy: 'email_code',
-                code,
+            // Attempt sign in with password
+            const signInAttempt = await signIn.create({
+                identifier: email,
+                password: password,
             });
 
             if (signInAttempt.status === 'complete') {
@@ -167,87 +125,48 @@ export function SignInForm({ redirectTo, role = 'customer' }: SignInFormProps) {
                     });
                 }
 
-                // Get the user's role from metadata to redirect correctly
-                // We need to delay slightly to ensure the session is fully active
-                // and we can read the user data
-                if (redirectTo) {
-                    router.push(redirectTo);
+                // Redirect via SSO callback for user sync
+                router.push('/sso-callback');
+            } else if (signInAttempt.status === 'needs_first_factor') {
+                // This means we need additional verification
+                // Check what factors are available
+                const emailCodeFactor = signInAttempt.supportedFirstFactors?.find(
+                    (factor) => factor.strategy === 'email_code'
+                );
+
+                if (emailCodeFactor) {
+                    // User might not have a password set (legacy user)
+                    // We'll handle this in the password set modal
+                    setError('Please set up a password to continue. Click "Forgot password?" below.');
                 } else {
-                    // If no explicit redirect, use the sso-callback page which will
-                    // sync the user and redirect based on their role (customer/vendor)
-                    router.push('/sso-callback');
+                    setError('Additional verification required. Please contact support.');
                 }
+            } else if (signInAttempt.status === 'needs_second_factor') {
+                // 2FA would be handled here in the future
+                setError('Two-factor authentication is required. Please contact support.');
             } else {
-                // Handle additional verification steps if needed
-                console.log('Additional verification needed:', signInAttempt);
-                setError('Additional verification required. Please contact support.');
+                console.log('Unexpected sign-in status:', signInAttempt.status);
+                setError('Sign-in incomplete. Please try again.');
             }
         } catch (err: unknown) {
-            // These are expected user validation errors, not system errors
-            // Use console.warn instead of console.error to reduce noise
+            console.warn('Sign-in error:', err);
+
             const clerkError = err as { errors?: { code?: string; message?: string }[] };
-            if (clerkError.errors?.[0]?.code === 'form_code_incorrect') {
-                setError('Incorrect code. Please try again.');
-                setOtp(''); // Clear the OTP input
-            } else if (clerkError.errors?.[0]?.code === 'verification_expired') {
-                setError('Code expired. Please request a new one.');
-                setStep('email');
-                setOtp('');
-            } else if (clerkError.errors?.[0]?.message) {
-                console.warn('OTP verification failed:', clerkError.errors[0].message);
-                setError(clerkError.errors[0].message);
-            } else {
-                console.error('Unexpected error verifying OTP:', err);
-                setError('Verification failed. Please try again.');
+            const errorCode = clerkError.errors?.[0]?.code;
+
+            // Use secure error messages that don't leak information
+            const secureMessage = getSecureAuthErrorMessage(errorCode);
+            setError(secureMessage);
+
+            // Show sign-up link only for "identifier not found" errors
+            // But the error message should still be generic
+            if (errorCode === 'form_identifier_not_found') {
+                setShowSignUpLink(true);
             }
         } finally {
             setIsLoading(false);
         }
-    }, [isLoaded, signIn, setActive, router, redirectTo, role]);
-
-    // Handle OTP input change
-    const handleOTPChange = (value: string) => {
-        setOtp(value);
-        setError(''); // Clear error when typing
-    };
-
-    // Handle back button
-    const handleBack = () => {
-        setStep('email');
-        setOtp('');
-        setError('');
-    };
-
-    // Resend OTP
-    const handleResendOTP = useCallback(async () => {
-        if (!isLoaded || !signIn) return;
-
-        setIsLoading(true);
-        setError('');
-
-        try {
-            const emailCodeFactor = signIn.supportedFirstFactors?.find(
-                (factor) => factor.strategy === 'email_code'
-            );
-
-            if (emailCodeFactor && 'emailAddressId' in emailCodeFactor) {
-                await signIn.prepareFirstFactor({
-                    strategy: 'email_code',
-                    emailAddressId: (emailCodeFactor as { emailAddressId: string }).emailAddressId,
-                });
-            }
-        } catch (err: unknown) {
-            console.error('Error resending OTP:', err);
-            const clerkError = err as { errors?: { message?: string }[] };
-            if (clerkError.errors?.[0]?.message) {
-                setError(clerkError.errors[0].message);
-            } else {
-                setError('Failed to resend code. Please try again.');
-            }
-        } finally {
-            setIsLoading(false);
-        }
-    }, [isLoaded, signIn]);
+    }, [isLoaded, signIn, email, password, setActive, router, role]);
 
     // Show loading state while Clerk loads
     if (!isLoaded) {
@@ -263,136 +182,96 @@ export function SignInForm({ redirectTo, role = 'customer' }: SignInFormProps) {
             {/* Clerk CAPTCHA element - required for bot protection */}
             <div id="clerk-captcha" className="hidden" />
 
-            {/* Email Step */}
-            {step === 'email' && (
-                <div className="space-y-4">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        onClick={handleGoogleSignIn}
-                        className="w-full bg-[#2C2C2C] border-none text-white hover:bg-[#3C3C3C] hover:text-white h-11 relative"
-                    >
-                        <GoogleIcon className="w-5 h-5 absolute left-4" />
-                        <span>Continue with Google</span>
-                    </Button>
+            {/* Google OAuth Button */}
+            <Button
+                type="button"
+                variant="outline"
+                onClick={handleGoogleSignIn}
+                className="w-full bg-[#2C2C2C] border-none text-white hover:bg-[#3C3C3C] hover:text-white h-11 relative"
+            >
+                <GoogleIcon className="w-5 h-5 absolute left-4" />
+                <span>Continue with Google</span>
+            </Button>
 
-                    <div className="relative my-6">
-                        <div className="absolute inset-0 flex items-center">
-                            <span className="w-full border-t border-white/10"></span>
-                        </div>
-                        <div className="relative flex justify-center text-xs uppercase">
-                            <span className="bg-[#121212] px-2 text-white/50">Or</span>
-                        </div>
-                    </div>
-
-                    <form onSubmit={handleSendOTP} className="space-y-4">
-                        <div className="space-y-2">
-                            <div className="flex items-center gap-2 text-sm text-white/60 mb-4">
-                                <Mail className="w-4 h-4" />
-                                <span>We&apos;ll send you a verification code</span>
-                            </div>
-
-                            <Input
-                                type="email"
-                                label="Email Address"
-                                placeholder="you@example.com"
-                                value={email}
-                                onChange={(e) => {
-                                    setEmail(e.target.value);
-                                    setError('');
-                                    setShowSignUpLink(false);
-                                }}
-                                required
-                                autoFocus
-                                autoComplete="email"
-                                className="bg-[#1C1C1C] border-none text-white placeholder:text-white/30 h-11 focus:ring-emerald-500/50 focus:bg-[#252525]"
-                            />
-
-                            {/* Error message */}
-                            {error && (
-                                <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20">
-                                    <p className="text-sm text-red-400">{error}</p>
-                                    {showSignUpLink && (
-                                        <Link
-                                            href="/register"
-                                            className="text-sm text-emerald-400 hover:text-emerald-300 hover:underline mt-1 inline-block"
-                                        >
-                                            Create an account →
-                                        </Link>
-                                    )}
-                                </div>
-                            )}
-                        </div>
-
-
-
-                        <Button
-                            type="submit"
-                            className="w-full bg-emerald-500 text-white hover:bg-emerald-600 font-semibold h-11 disabled:bg-[#1C1C1C] disabled:text-white/20 disabled:cursor-not-allowed transition-all duration-300"
-                            isLoading={isLoading}
-                            disabled={isLoading || !email}
-                        >
-                            {isLoading ? 'Sending code...' : 'Continue'}
-                        </Button>
-                    </form>
+            {/* Divider */}
+            <div className="relative my-6">
+                <div className="absolute inset-0 flex items-center">
+                    <span className="w-full border-t border-white/10"></span>
                 </div>
-            )}
+                <div className="relative flex justify-center text-xs uppercase">
+                    <span className="bg-[#121212] px-2 text-white/50">Or</span>
+                </div>
+            </div>
 
-            {/* OTP Step */}
-            {step === 'otp' && (
-                <div className="space-y-6">
-                    {/* Back button */}
-                    <button
-                        type="button"
-                        onClick={handleBack}
-                        className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
-                    >
-                        <ArrowLeft className="w-4 h-4" />
-                        <span>Back to email</span>
-                    </button>
-
-                    {/* Email confirmation */}
-                    <div className="text-center space-y-1">
-                        <p className="text-sm text-muted-foreground">
-                            Enter the code sent to
-                        </p>
-                        <p className="font-medium text-foreground">{email}</p>
-                    </div>
-
-                    {/* OTP Input */}
-                    <OTPInput
-                        value={otp}
-                        onChange={handleOTPChange}
-                        onComplete={handleVerifyOTP}
-                        error={error}
-                        disabled={isLoading}
+            {/* Password Sign-In Form */}
+            <form onSubmit={handlePasswordSignIn} className="space-y-4">
+                <div className="space-y-4">
+                    {/* Email Input */}
+                    <Input
+                        type="email"
+                        label="Email Address"
+                        placeholder="you@example.com"
+                        value={email}
+                        onChange={(e) => {
+                            setEmail(e.target.value);
+                            setError('');
+                            setShowSignUpLink(false);
+                        }}
+                        required
                         autoFocus
+                        autoComplete="email"
+                        className="bg-[#1C1C1C] border-none text-white placeholder:text-white/30 h-11 focus:ring-emerald-500/50 focus:bg-[#252525]"
                     />
 
-                    {/* Resend OTP */}
-                    <div className="text-center">
-                        <button
-                            type="button"
-                            onClick={handleResendOTP}
-                            disabled={isLoading}
-                            className="text-sm text-emerald-400 hover:text-emerald-300 hover:underline disabled:opacity-50 disabled:no-underline"
+                    {/* Password Input */}
+                    <SimplePasswordInput
+                        label="Password"
+                        value={password}
+                        onChange={(e) => {
+                            setPassword(e.target.value);
+                            setError('');
+                        }}
+                        required
+                        autoComplete="current-password"
+                        className="bg-[#1C1C1C] border-none text-white placeholder:text-white/30 h-11 focus:ring-emerald-500/50 focus:bg-[#252525]"
+                    />
+
+                    {/* Forgot Password Link */}
+                    <div className="flex justify-end">
+                        <Link
+                            href="/forgot-password"
+                            className="text-sm text-white/50 hover:text-emerald-400 transition-colors"
                         >
-                            Didn&apos;t receive the code? Resend
-                        </button>
+                            Forgot password?
+                        </Link>
                     </div>
 
-                    {/* Verify button (optional, OTP auto-submits on complete) */}
-                    <Button
-                        type="button"
-                        onClick={() => handleVerifyOTP(otp)}
-                        className="w-full bg-white text-black hover:bg-white/90 font-semibold h-11"
-                        isLoading={isLoading}
-                        disabled={isLoading || otp.length !== 6}
-                    >
-                        {isLoading ? 'Verifying...' : 'Verify Code'}
-                    </Button>
+                    {/* Error message */}
+                    {error && (
+                        <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20">
+                            <p className="text-sm text-red-400">{error}</p>
+                            {showSignUpLink && (
+                                <Link
+                                    href="/register"
+                                    className="text-sm text-emerald-400 hover:text-emerald-300 hover:underline mt-1 inline-block"
+                                >
+                                    Create an account →
+                                </Link>
+                            )}
+                        </div>
+                    )}
                 </div>
-            )}
+
+                {/* Sign In Button */}
+                <Button
+                    type="submit"
+                    className="w-full bg-emerald-500 text-white hover:bg-emerald-600 font-semibold h-11 disabled:bg-[#1C1C1C] disabled:text-white/20 disabled:cursor-not-allowed transition-all duration-300"
+                    isLoading={isLoading}
+                    disabled={isLoading || !email || !password}
+                >
+                    {isLoading ? 'Signing in...' : 'Sign In'}
+                </Button>
+            </form>
         </div>
     );
 }

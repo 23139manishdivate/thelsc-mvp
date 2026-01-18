@@ -24,6 +24,8 @@ import {
     Receipt,
     Repeat,
     ChevronDown,
+    ChevronLeft,
+    ChevronRight,
     Sparkles,
     Timer,
     Moon,
@@ -168,6 +170,10 @@ export default function OrdersPage() {
     const [activeTab, setActiveTab] = useState<OrderFilter>('current');
     const [quickDateFilter, setQuickDateFilter] = useState<QuickDateFilter>('all');
     const [searchQuery, setSearchQuery] = useState('');
+
+    // Pagination - for past orders
+    const [currentPage, setCurrentPage] = useState(1);
+    const ordersPerPage = 10;
 
     // UI State
     const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
@@ -331,15 +337,33 @@ export default function OrdersPage() {
         return orders.sort((a, b) => new Date(b.order_date).getTime() - new Date(a.order_date).getTime());
     }, [allOrders, activeTab, quickDateFilter, selectedDate, searchQuery]);
 
+    // Pagination computed values
+    const totalOrders = filteredOrders.length;
+    const totalPages = Math.ceil(totalOrders / ordersPerPage);
+    const paginatedOrders = useMemo(() => {
+        // For 'current' tab, show all orders (no pagination)
+        if (activeTab === 'current') return filteredOrders;
+
+        // For 'past' tab, apply pagination
+        const startIndex = (currentPage - 1) * ordersPerPage;
+        const endIndex = startIndex + ordersPerPage;
+        return filteredOrders.slice(startIndex, endIndex);
+    }, [filteredOrders, currentPage, ordersPerPage, activeTab]);
+
+    // Reset page when filters change
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [activeTab, quickDateFilter, selectedDate, searchQuery]);
+
     const groupedOrders = useMemo(() => {
         const groups: Record<string, Order[]> = {};
-        filteredOrders.forEach(o => {
+        paginatedOrders.forEach(o => {
             const k = toISTDateString(o.order_date);
             if (!groups[k]) groups[k] = [];
             groups[k].push(o);
         });
         return groups;
-    }, [filteredOrders]);
+    }, [paginatedOrders]);
 
     // --- Actions ---
 
@@ -867,6 +891,69 @@ export default function OrdersPage() {
                             ))
                         )}
                     </div>
+
+                    {/* Pagination Controls - Only for past orders */}
+                    {activeTab === 'past' && totalPages > 1 && (
+                        <div className="flex items-center justify-center gap-2 mt-8 pb-8">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                                disabled={currentPage === 1}
+                                className="h-10 w-10 p-0 rounded-xl border-border/60 hover:bg-muted/50 disabled:opacity-50"
+                            >
+                                <ChevronLeft className="w-4 h-4" />
+                            </Button>
+
+                            <div className="flex items-center gap-1 px-4">
+                                {/* Show page numbers */}
+                                {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                                    let pageNum: number;
+                                    if (totalPages <= 5) {
+                                        pageNum = i + 1;
+                                    } else if (currentPage <= 3) {
+                                        pageNum = i + 1;
+                                    } else if (currentPage >= totalPages - 2) {
+                                        pageNum = totalPages - 4 + i;
+                                    } else {
+                                        pageNum = currentPage - 2 + i;
+                                    }
+
+                                    return (
+                                        <button
+                                            key={pageNum}
+                                            onClick={() => setCurrentPage(pageNum)}
+                                            className={cn(
+                                                "w-10 h-10 rounded-xl text-sm font-medium transition-all",
+                                                currentPage === pageNum
+                                                    ? "bg-primary text-primary-foreground shadow-lg"
+                                                    : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                                            )}
+                                        >
+                                            {pageNum}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                                disabled={currentPage === totalPages}
+                                className="h-10 w-10 p-0 rounded-xl border-border/60 hover:bg-muted/50 disabled:opacity-50"
+                            >
+                                <ChevronRight className="w-4 h-4" />
+                            </Button>
+                        </div>
+                    )}
+
+                    {/* Order count info */}
+                    {activeTab === 'past' && totalOrders > ordersPerPage && (
+                        <p className="text-center text-sm text-muted-foreground pb-4">
+                            Showing {Math.min((currentPage - 1) * ordersPerPage + 1, totalOrders)} - {Math.min(currentPage * ordersPerPage, totalOrders)} of {totalOrders} orders
+                        </p>
+                    )}
                 </div>
 
                 {/* Cancel Dialog */}
