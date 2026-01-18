@@ -6,7 +6,7 @@ Handles vendor discovery and selection for customers.
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, func, or_, cast, String
 from typing import List, Optional
 from datetime import timedelta
 
@@ -49,9 +49,12 @@ async def discover_vendors(
     query = select(Vendor).where(Vendor.is_active == True)
     
     if area:
-        # Use ANY to check if the area string exists in the service_areas array
-        # This avoids the strict type mismatch with @> operator in asyncpg
-        query = query.where(Vendor.service_areas.any(area))
+        # For JSON arrays in SQLite, use LIKE with JSON string matching
+        # This checks if the service_areas JSON array contains the area string
+        # Example: service_areas = ["411009", "411041"] LIKE '%"411009"%'
+        query = query.where(
+            cast(Vendor.service_areas, String).like(f'%"{area}"%')
+        )
     
     result = await db.execute(query)
     vendors = result.scalars().all()
