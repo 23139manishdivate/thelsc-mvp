@@ -1,24 +1,30 @@
 'use client';
 
 import React, { useState } from 'react';
-import api from '@/lib/api';
+import { useSignIn } from '@clerk/nextjs';
 import Input from '@/components/ui/input';
 import Button from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { Mail, ArrowLeft, CheckCircle2, Copy, Check } from 'lucide-react';
+import { Mail, ArrowLeft, CheckCircle2, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
+/**
+ * Forgot Password Page using Clerk's Password Reset Flow
+ * 
+ * Flow:
+ * 1. User enters their email
+ * 2. Clerk sends a reset code to their email
+ * 3. User is redirected to reset-password page to enter code and new password
+ */
 export default function ForgotPasswordPage() {
     const t = useTranslations();
-
+    const { isLoaded, signIn } = useSignIn();
 
     const [email, setEmail] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
-    const [resetLink, setResetLink] = useState<string | null>(null);
-    const [copied, setCopied] = useState(false);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -42,42 +48,58 @@ export default function ForgotPasswordPage() {
                 return;
             }
 
-            // Request password reset
-            const response = await api.forgotPassword({ email });
+            if (!isLoaded || !signIn) {
+                setError('Authentication service is loading. Please wait.');
+                setIsLoading(false);
+                return;
+            }
+
+            // Start the password reset flow with Clerk
+            // This creates a sign-in attempt and sends reset code
+            await signIn.create({
+                strategy: 'reset_password_email_code',
+                identifier: email,
+            });
 
             setSuccess(true);
-            // In development mode, the API returns the reset link
-            if (response.reset_link) {
-                setResetLink(response.reset_link);
-            }
         } catch (err: unknown) {
             console.error('Forgot password error:', err);
-            const errorObj = err as { response?: { data?: { detail?: string | unknown } }; message?: string };
-            const errorMessage = (errorObj.response?.data?.detail as string) || errorObj.message || t('auth.forgotPassword.errors.requestFailed');
-            setError(typeof errorMessage === 'string' ? errorMessage : JSON.stringify(errorMessage));
+
+            const clerkError = err as { errors?: { code?: string; message?: string }[] };
+            const errorCode = clerkError.errors?.[0]?.code;
+
+            // Handle specific Clerk errors
+            if (errorCode === 'form_identifier_not_found') {
+                // Don't reveal if email exists or not for security
+                // Still show success message
+                setSuccess(true);
+            } else if (errorCode === 'form_password_not_allowed') {
+                // User doesn't have password auth enabled
+                setError('This account uses a different sign-in method. Please try signing in with Google.');
+            } else if (clerkError.errors?.[0]?.message) {
+                setError(clerkError.errors[0].message);
+            } else {
+                setError(t('auth.forgotPassword.errors.requestFailed'));
+            }
         } finally {
             setIsLoading(false);
         }
     };
 
-    const copyToClipboard = async () => {
-        if (resetLink) {
-            try {
-                await navigator.clipboard.writeText(resetLink);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-            } catch (err) {
-                console.error('Failed to copy:', err);
-            }
-        }
-    };
+    // Show loading state while Clerk loads
+    if (!isLoaded) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))]">
+                <Loader2 className="w-8 h-8 animate-spin text-[hsl(var(--primary))]" />
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-[hsl(var(--muted))] to-[hsl(var(--background))] px-4 py-12">
             <div className="w-full max-w-md animate-fade-in">
                 {/* Logo/Brand */}
                 <div className="text-center mb-8">
-
                     <h1 className="text-3xl text-[hsl(var(--foreground))] font-(--font-display)">
                         {t('auth.forgotPassword.title')}
                     </h1>
@@ -86,7 +108,7 @@ export default function ForgotPasswordPage() {
                     </p>
                 </div>
 
-                <Card className=" rounded-4xl! border-white/55 bg-white/60 shadow-[0_25px_70px_rgba(0,0,0,0.14)] backdrop-blur-2xl ring-1 ring-white/40 dark:border-white/15 dark:bg-white/5 dark:ring-white/10">
+                <Card className="rounded-4xl! border-white/55 bg-white/60 shadow-[0_25px_70px_rgba(0,0,0,0.14)] backdrop-blur-2xl ring-1 ring-white/40 dark:border-white/15 dark:bg-white/5 dark:ring-white/10">
                     <CardHeader className="pb-3">
                         <CardTitle>
                             <div className="flex items-center gap-2">
@@ -110,44 +132,19 @@ export default function ForgotPasswordPage() {
                                                 {t('auth.forgotPassword.success.title')}
                                             </p>
                                             <p className="text-sm text-green-700 dark:text-green-300 mt-1">
-                                                {t('auth.forgotPassword.success.message')}
+                                                If an account exists with this email, you will receive a password reset code.
                                             </p>
-                                            {/* Show reset link in development mode */}
-                                            {resetLink && (
-                                                <div className="mt-3 p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-md">
-                                                    <p className="text-xs font-medium text-blue-800 dark:text-blue-200 mb-2">
-                                                        Development Mode - Reset Link:
-                                                    </p>
-                                                    <div className="flex items-center gap-2">
-                                                        <a
-                                                            href={resetLink}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            className="text-xs text-blue-600 dark:text-blue-400 break-all hover:underline flex-1"
-                                                        >
-                                                            {resetLink}
-                                                        </a>
-                                                        <button
-                                                            onClick={copyToClipboard}
-                                                            className="p-1.5 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-800 rounded transition-colors"
-                                                            title="Copy link"
-                                                        >
-                                                            {copied ? (
-                                                                <Check className="w-4 h-4" />
-                                                            ) : (
-                                                                <Copy className="w-4 h-4" />
-                                                            )}
-                                                        </button>
-                                                    </div>
-                                                    <p className="text-xs text-blue-600 dark:text-blue-400 mt-2">
-                                                        Click the link above or copy it to reset your password
-                                                    </p>
-                                                </div>
-                                            )}
                                         </div>
                                     </div>
                                 </div>
-                                <div className="text-center space-y-2">
+
+                                {/* Link to reset password page */}
+                                <div className="text-center space-y-3">
+                                    <Link href={`/reset-password?email=${encodeURIComponent(email)}`}>
+                                        <Button className="w-full">
+                                            Enter Reset Code
+                                        </Button>
+                                    </Link>
                                     <Link href="/login">
                                         <Button variant="outline" className="w-full">
                                             <ArrowLeft className="w-4 h-4 mr-2" />
@@ -168,6 +165,7 @@ export default function ForgotPasswordPage() {
                                     error={error}
                                     required
                                     disabled={isLoading}
+                                    autoFocus
                                 />
 
                                 {/* Error Message */}
@@ -202,4 +200,3 @@ export default function ForgotPasswordPage() {
         </div>
     );
 }
-
