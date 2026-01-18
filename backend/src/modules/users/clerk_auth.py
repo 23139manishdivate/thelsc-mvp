@@ -28,10 +28,17 @@ logger = logging.getLogger(__name__)
 CLERK_JWKS_URL = os.getenv("CLERK_JWKS_URL", "")
 CLERK_ISSUER = os.getenv("CLERK_ISSUER", "")
 CLERK_SECRET_KEY = os.getenv("CLERK_SECRET_KEY", "")
-CLERK_AUTHORIZED_PARTIES = os.getenv("CLERK_AUTHORIZED_PARTIES", "http://localhost:3000,http://127.0.0.1:3000")
+
+# Authorized parties - where tokens can originate from
+# Include production domains by default to prevent deployment issues
+CLERK_AUTHORIZED_PARTIES = os.getenv(
+    "CLERK_AUTHORIZED_PARTIES", 
+    "http://localhost:3000,http://127.0.0.1:3000,https://www.thelsc.in,https://thelsc.in,https://thelsc-mvp.vercel.app"
+)
 
 # Parse authorized parties into a list
 AUTHORIZED_PARTIES = [party.strip() for party in CLERK_AUTHORIZED_PARTIES.split(",") if party.strip()]
+logger.info(f"Clerk authorized parties: {AUTHORIZED_PARTIES}")
 
 # JWKS client caching
 _jwks_client: Optional[PyJWKClient] = None
@@ -56,7 +63,12 @@ def get_jwks_client() -> PyJWKClient:
     
     if should_refresh:
         logger.info(f"Initializing/refreshing JWKS client from {CLERK_JWKS_URL}")
-        _jwks_client = PyJWKClient(CLERK_JWKS_URL, lifespan=3600)
+        # Add timeout to prevent hanging on network issues
+        _jwks_client = PyJWKClient(
+            CLERK_JWKS_URL, 
+            lifespan=3600,  # 1 hour key lifespan
+            timeout=10  # 10 second timeout for JWKS fetch
+        )
         _jwks_last_refresh = now
     
     return _jwks_client
@@ -145,8 +157,12 @@ def verify_clerk_token(token: str) -> Dict[str, Any]:
     except jwt.PyJWTError as e:
         logger.error(f"JWT verification failed: {e}")
         raise HTTPException(status_code=401, detail=f"Invalid token: {str(e)}")
+    except (TimeoutError, ConnectionError, OSError) as e:
+        # Network-related errors - log and fail gracefully
+        logger.error(f"Network error during token verification: {type(e).__name__}: {e}")
+        raise HTTPException(status_code=503, detail="Authentication service temporarily unavailable. Please try again.")
     except Exception as e:
-        logger.error(f"Unexpected error: {e}")
+        logger.error(f"Unexpected error during token verification: {type(e).__name__}: {e}")
         raise HTTPException(status_code=401, detail="Authentication failed.")
 
 
@@ -183,7 +199,7 @@ async def get_current_user_clerk(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Authentication failed: {e}")
+        logger.error(f"Authentication failed: {type(e).__name__}: {e}")
         raise HTTPException(status_code=401, detail="Authentication failed.")
 
 
