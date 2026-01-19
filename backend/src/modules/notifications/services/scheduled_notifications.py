@@ -82,25 +82,49 @@ class ScheduledNotificationService:
             await asyncio.sleep(60)
     
     async def _check_and_send_scheduled_notifications(self):
-        """Check and send all pending scheduled notifications."""
-        async with self.async_session() as db:
-            try:
-                # Check cutoff time reminders
-                await self._send_cutoff_reminders(db)
-                
-                # Check delivery ETA reminders
-                await self._send_delivery_eta_reminders(db)
-                
-                # Run cleanup once per hour (at minute 0)
-                from src.shared.timezone import get_ist_now
-                now = get_ist_now()
-                if now.minute == 0:
-                    await self._run_notification_cleanup(db)
-                
-                await db.commit()
-            except Exception as e:
-                logger.error(f"[Scheduler] Error checking notifications: {e}")
-                await db.rollback()
+        """Check and send all pending scheduled notifications with retry logic."""
+        max_retries = 3
+        
+        for attempt in range(max_retries):
+            async with self.async_session() as db:
+                try:
+                    # Check cutoff time reminders
+                    await self._send_cutoff_reminders(db)
+                    
+                    # Check delivery ETA reminders
+                    await self._send_delivery_eta_reminders(db)
+                    
+                    # Run cleanup once per hour (at minute 0)
+                    from src.shared.timezone import get_ist_now
+                    now = get_ist_now()
+                    if now.minute == 0:
+                        await self._run_notification_cleanup(db)
+                    
+                    await db.commit()
+                    return  # Success, exit retry loop
+                    
+                except Exception as e:
+                    error_name = type(e).__name__
+                    error_str = str(e)
+                    
+                    # Check for prepared statement error (PgBouncer issue)
+                    is_prepared_stmt_error = (
+                        "InvalidSQLStatementNameError" in error_name or
+                        "prepared statement" in error_str.lower() or
+                        "__asyncpg_stmt_" in error_str
+                    )
+                    
+                    if is_prepared_stmt_error and attempt < max_retries - 1:
+                        logger.warning(
+                            f"[Scheduler] PreparedStatement error (attempt {attempt + 1}/{max_retries}), retrying..."
+                        )
+                        await db.rollback()
+                        await asyncio.sleep(0.5 * (attempt + 1))  # Backoff: 0.5s, 1s, 1.5s
+                        continue
+                    else:
+                        logger.error(f"[Scheduler] Error checking notifications: {e}")
+                        await db.rollback()
+                        return  # Don't retry other errors or final attempt
     
     async def _run_notification_cleanup(self, db: AsyncSession):
         """
