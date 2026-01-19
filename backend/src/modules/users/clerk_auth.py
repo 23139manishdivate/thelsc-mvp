@@ -198,6 +198,10 @@ async def get_current_user_clerk(
         
     except HTTPException:
         raise
+    except (TimeoutError, ConnectionError, OSError) as e:
+        # Network-related errors should return 503, not 401
+        logger.error(f"Authentication network error: {type(e).__name__}: {e}")
+        raise HTTPException(status_code=503, detail="Authentication service temporarily unavailable. Please try again.")
     except Exception as e:
         logger.error(f"Authentication failed: {type(e).__name__}: {e}")
         raise HTTPException(status_code=401, detail="Authentication failed.")
