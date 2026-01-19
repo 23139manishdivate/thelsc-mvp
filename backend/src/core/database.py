@@ -100,19 +100,20 @@ elif "postgres" in DATABASE_URL:
         "server_settings": {
             "jit": "off"  # Disable JIT to avoid issues with pgbouncer
         },
-        "command_timeout": 120,  # 120 second timeout for queries (handles slow cold starts)
-        "timeout": 60,  # 60 second connection timeout (Supabase cold start can be slow)
+        "command_timeout": 30,  # 30 second timeout for queries (reduced from 120s)
+        "timeout": 15,  # 15 second connection timeout (reduced from 60s)
     }
     
     # Production-optimized engine settings for PostgreSQL
     # Use NullPool to delegate connection pooling entirely to PgBouncer
     # This prevents the application from holding idle connections and exhaustion errors
     engine_kwargs = {
-        "echo": True,  # Keep logging enabled for now
+        "echo": False,  # Disable SQL logging for performance (was causing log spam)
         "poolclass": NullPool,
+        "query_cache_size": 0,  # Disable SQLAlchemy query caching - CRITICAL for PgBouncer
     }
     
-    logger.info(f"PostgreSQL configured with PgBouncer support - Production mode: {IS_PRODUCTION}")
+    logger.info(f"PostgreSQL configured with PgBouncer support - query_cache_size=0, statement_cache_size=0")
 
 # Create engine with optimized settings
 engine = create_async_engine(
