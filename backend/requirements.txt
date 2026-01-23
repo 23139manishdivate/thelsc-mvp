@@ -43,3 +43,6 @@ redis>=5.0.0
 
 # Firebase Cloud Messaging (optional - for higher Android push delivery)
 google-auth>=2.22.0
+
+# Error tracking and performance monitoring
+sentry-sdk[fastapi]>=2.0.0
