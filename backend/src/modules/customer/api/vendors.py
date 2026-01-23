@@ -4,13 +4,15 @@ Customer Vendors Endpoints
 Handles vendor discovery and selection for customers.
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_, cast, String
 from typing import List, Optional
 from datetime import timedelta
+import logging
 
 from src.core.database import get_db
+from src.core.cache import vendor_cache, make_cache_key
 from src.shared.models import Vendor, VendorAvailability
 from src.shared.schemas import (
     VendorDiscoveryResponse, VendorDiscoveryWithAvailability,
@@ -22,6 +24,10 @@ from src.shared.timezone import get_ist_now
 from src.modules.customer.dependencies import get_current_customer, get_monthly_order_count
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+# Cache TTL for vendor discovery (5 minutes)
+VENDOR_CACHE_TTL = 300
 
 
 @router.post("/profile")
@@ -40,18 +46,17 @@ async def update_profile(
     return {"message": "Profile updated successfully"}
 
 
-@router.get("/vendors", response_model=List[VendorDiscoveryWithAvailability])
-async def discover_vendors(
-    area: Optional[str] = None,
-    db: AsyncSession = Depends(get_db)
-):
-    """Discovery feed: Get list of vendors with availability info."""
+async def _fetch_vendors_from_db(
+    area: Optional[str],
+    db: AsyncSession
+) -> List[VendorDiscoveryWithAvailability]:
+    """
+    Internal function to fetch vendors from database.
+    Separated from endpoint to enable caching.
+    """
     query = select(Vendor).where(Vendor.is_active == True)
     
     if area:
-        # For JSON arrays in SQLite, use LIKE with JSON string matching
-        # This checks if the service_areas JSON array contains the area string
-        # Example: service_areas = ["411009", "411041"] LIKE '%"411009"%'
         query = query.where(
             cast(Vendor.service_areas, String).like(f'%"{area}"%')
         )
@@ -114,6 +119,46 @@ async def discover_vendors(
         ))
     
     return response
+
+
+@router.get("/vendors", response_model=List[VendorDiscoveryWithAvailability])
+async def discover_vendors(
+    response: Response,
+    area: Optional[str] = None,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Discovery feed: Get list of vendors with availability info.
+    
+    This endpoint is cached for 5 minutes to reduce database load.
+    Vendors rarely change, and availability updates daily.
+    """
+    # Build cache key based on area filter
+    cache_key = f"discover_vendors:{area or 'all'}"
+    
+    # Try cache first
+    cached_result = await vendor_cache.get(cache_key)
+    if cached_result is not None:
+        logger.debug(f"[VendorAPI] Cache HIT for {cache_key}")
+        # Add cache headers for edge caching
+        response.headers["Cache-Control"] = "public, s-maxage=300, stale-while-revalidate=600"
+        response.headers["X-Cache"] = "HIT"
+        return cached_result
+    
+    # Cache miss - fetch from database
+    logger.debug(f"[VendorAPI] Cache MISS for {cache_key}")
+    vendors = await _fetch_vendors_from_db(area, db)
+    
+    # Store in cache
+    await vendor_cache.set(cache_key, vendors, VENDOR_CACHE_TTL)
+    
+    # Add cache headers for edge caching
+    # s-maxage: CDN can cache for 5 minutes
+    # stale-while-revalidate: Serve stale for 10 minutes while revalidating
+    response.headers["Cache-Control"] = "public, s-maxage=300, stale-while-revalidate=600"
+    response.headers["X-Cache"] = "MISS"
+    
+    return vendors
 
 
 @router.post("/set-default")
