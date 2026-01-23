@@ -49,8 +49,8 @@ export const clearTokenGetter = () => {
     tokenGetter = null;
 };
 
-// Token retrieval with timeout
-const getTokenWithTimeout = async (timeoutMs: number = 5000): Promise<string | null> => {
+// Token retrieval with timeout (reduced from 5s to 2s - tokens should be cached)
+const getTokenWithTimeout = async (timeoutMs: number = 2000): Promise<string | null> => {
     if (!tokenGetter) return null;
 
     return Promise.race([
@@ -79,7 +79,7 @@ apiClient.interceptors.request.use(
         config.baseURL = getApiUrl();
 
         try {
-            const token = await getTokenWithTimeout(5000);
+            const token = await getTokenWithTimeout(2000);
             if (token) {
                 config.headers.Authorization = `Bearer ${token}`;
             }

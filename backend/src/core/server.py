@@ -56,6 +56,29 @@ logger = logging.getLogger(__name__)
 # Environment detection
 IS_PRODUCTION = os.getenv("ENVIRONMENT", "development").lower() == "production"
 
+# ===== SENTRY INITIALIZATION =====
+# Initialize Sentry for error tracking BEFORE app creation
+if IS_PRODUCTION:
+    try:
+        import sentry_sdk
+        sentry_dsn = os.getenv("SENTRY_DSN")
+        if sentry_dsn:
+            sentry_sdk.init(
+                dsn=sentry_dsn,
+                environment="production",
+                traces_sample_rate=0.1,  # 10% of requests for performance monitoring
+                profiles_sample_rate=0.1,  # 10% for profiling
+                send_default_pii=False,  # Don't send user emails/IPs
+                attach_stacktrace=True,
+            )
+            logger.info("Sentry error tracking initialized")
+        else:
+            logger.warning("SENTRY_DSN not configured - error tracking disabled")
+    except ImportError:
+        logger.warning("sentry-sdk not installed - error tracking disabled")
+    except Exception as e:
+        logger.warning(f"Failed to initialize Sentry: {e}")
+
 app = FastAPI(
     title="Tiffin Management System",
     description="Backend API for Tiffin Management MVP",
@@ -78,10 +101,51 @@ app.add_middleware(
     allow_credentials=True if IS_PRODUCTION else False,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["*"]
+    expose_headers=["*", "X-Request-ID", "X-Response-Time"]  # Expose timing headers
 )
 
-# Include routers - NOW IMPORTING DIRECTLY FROM MODULES
+# ===== CUSTOM MIDDLEWARE =====
+# Add timing middleware (request ID, response time headers)
+# Add security headers middleware (X-Content-Type-Options, X-Frame-Options, etc.)
+from src.core.middleware import TimingMiddleware, SecurityHeadersMiddleware
+
+app.add_middleware(TimingMiddleware)
+app.add_middleware(SecurityHeadersMiddleware, is_production=IS_PRODUCTION)
+
+# ===== API VERSIONING =====
+# All API routes are grouped under /api/v1 for mobile app compatibility
+# Legacy routes (without /api/v1) are kept for backward compatibility
+# Mobile app should ALWAYS use /api/v1/* endpoints
+
+from fastapi import APIRouter
+
+# Create v1 API router
+v1_router = APIRouter(prefix="/api/v1", tags=["API v1"])
+
+# Mount all feature routers under v1
+v1_router.include_router(auth_router)
+v1_router.include_router(vendor_router)
+v1_router.include_router(customer_router)
+v1_router.include_router(notifications_router)
+v1_router.include_router(push_router)
+v1_router.include_router(users_router)
+v1_router.include_router(realtime_router)
+
+# Optional: Scheduled Notifications
+try:
+    from src.modules.notifications.api import scheduled_notifications_router
+    v1_router.include_router(scheduled_notifications_router.router)
+except ImportError as e:
+    logger.warning(f"Could not load scheduled notifications router: {e}")
+
+# Include versioned router
+app.include_router(v1_router)
+
+# ===== LEGACY ROUTES (Backward Compatibility) =====
+# These routes are kept for existing frontend until it's updated to use /api/v1
+# TODO: Remove legacy routes after frontend migration to /api/v1
+# WARNING: Mobile app should NOT use legacy routes
+
 app.include_router(auth_router)
 app.include_router(vendor_router)
 app.include_router(customer_router)
@@ -90,12 +154,11 @@ app.include_router(push_router)
 app.include_router(users_router)
 app.include_router(realtime_router)
 
-# Optional: Scheduled Notifications
 try:
     from src.modules.notifications.api import scheduled_notifications_router
     app.include_router(scheduled_notifications_router.router)
-except ImportError as e:
-    logger.warning(f"Could not load scheduled notifications router: {e}")
+except ImportError:
+    pass  # Already logged above
 
 
 # ===== GLOBAL EXCEPTION HANDLERS =====

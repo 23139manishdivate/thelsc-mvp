@@ -8,7 +8,6 @@ import { realtimeManager, ConnectionState } from '@/lib/realtime';
 import type { Notification, NotificationType } from '@/lib/types';
 
 // Poll interval as fallback when SSE is disconnected (5 seconds for faster updates)
-const FALLBACK_POLL_INTERVAL = 5000;
 
 // Critical notification types that persist until dismissed
 const CRITICAL_TYPES: NotificationType[] = [
@@ -300,21 +299,21 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     const handleConnectionChange = useCallback((state: ConnectionState) => {
         setConnectionState(state);
 
-        // Adjust polling interval based on connection state
-        // Always poll as safety net, just faster when SSE is down
+        // Clear existing polling interval
         if (pollIntervalRef.current) {
             clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
         }
 
         if (isAuthReady) {
             if (state !== 'connected') {
-                // SSE disconnected - poll every 3 seconds for immediate updates
-                console.log('[Notifications] SSE disconnected, polling every 3s');
-                pollIntervalRef.current = setInterval(fetchUnreadCount, 3000);
+                // SSE disconnected - poll every 5 seconds for updates
+                console.log('[Notifications] SSE disconnected, starting fallback polling (5s)');
+                pollIntervalRef.current = setInterval(fetchUnreadCount, 5000);
             } else {
-                // SSE connected - poll every 15 seconds as safety net
-                console.log('[Notifications] SSE connected, polling every 15s as backup');
-                pollIntervalRef.current = setInterval(fetchUnreadCount, 15000);
+                // SSE connected - NO POLLING NEEDED!
+                // Real-time updates come through SSE, no need to waste resources
+                console.log('[Notifications] SSE connected, disabling polling');
             }
         }
     }, [isAuthReady, fetchUnreadCount]);
@@ -341,10 +340,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         // Initial fetch - get full notifications list
         fetchNotifications();
 
-        // Start polling immediately (will be adjusted by handleConnectionChange when SSE connects)
-        if (!pollIntervalRef.current) {
-            pollIntervalRef.current = setInterval(fetchUnreadCount, FALLBACK_POLL_INTERVAL);
-        }
+        // Don't start polling here - handleConnectionChange will start it if SSE fails
+        // This prevents unnecessary polling while SSE connection is being established
 
         return () => {
             unsubscribeNotification();
