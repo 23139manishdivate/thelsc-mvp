@@ -117,32 +117,58 @@ export default function OrderList() {
     );
 
     /**
-     * Update order status
+     * Update order status with OPTIMISTIC UI
+     * Updates UI immediately, reverts on failure
      */
     const handleStatusUpdate = useCallback(async (orderId: string, newStatus: OrderStatus) => {
+        // Find the order and store previous state for potential rollback
+        const previousOrder = orders.find(o => o.id === orderId);
+        if (!previousOrder) return;
+
+        const previousStatus = previousOrder.status;
+
+        // 1. OPTIMISTIC UPDATE - Update UI immediately
+        setOrders(prev => prev.map(order =>
+            order.id === orderId
+                ? { ...order, status: newStatus }
+                : order
+        ));
         setUpdatingOrderId(orderId);
+
         try {
+            // 2. Make API call
             const updateData: UpdateOrderStatusRequest = { status: newStatus };
             if (newStatus === 'cancelled_by_vendor') {
                 updateData.cancellation_reason = cancellationReason || 'Order cancelled by vendor';
             }
             await api.vendor.updateOrderStatus(orderId, updateData);
-            await loadOrders();
+
+            // 3. SUCCESS - Confirm update and refresh to sync with server
             setShowCancelDialog(false);
             setOrderToCancel(null);
             setCancellationReason('');
+
+            // Silent refresh to ensure sync with server state
+            loadOrders(true);
         } catch (error: unknown) {
+            // 4. FAILURE - Revert to previous state
             console.error('Error updating order:', error);
+            setOrders(prev => prev.map(order =>
+                order.id === orderId
+                    ? { ...order, status: previousStatus }
+                    : order
+            ));
+
             const errorMessage = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail
                 || 'Failed to update order status';
             alert(errorMessage);
         } finally {
             setUpdatingOrderId(null);
         }
-    }, [cancellationReason, loadOrders]);
+    }, [cancellationReason, loadOrders, orders]);
 
     /**
-     * Bulk accept pending orders
+     * Bulk accept pending orders with OPTIMISTIC UI
      */
     const handleBulkAccept = useCallback(async () => {
         const orderIds = selectedOrderIds.size > 0
@@ -156,16 +182,32 @@ export default function OrderList() {
             return;
         }
 
+        // Store previous states for rollback
+        const previousOrders = [...orders];
+
+        // 1. OPTIMISTIC UPDATE - Update UI immediately
+        setOrders(prev => prev.map(order =>
+            orderIds.includes(order.id)
+                ? { ...order, status: 'accepted' as OrderStatus }
+                : order
+        ));
         setIsBulkUpdating(true);
+
         try {
+            // 2. Make API call
             const result = await api.vendor.bulkUpdateOrderStatus(orderIds, 'accepted');
+
+            // 3. SUCCESS - Handle partial failures
             if (result.failed_count > 0) {
                 alert(`Accepted ${result.updated_count} orders. ${result.failed_count} failed.`);
+                // Refresh to get accurate state for failed orders
+                loadOrders(true);
             }
-            await loadOrders();
             setSelectedOrderIds(new Set());
         } catch (error: unknown) {
+            // 4. FAILURE - Revert to previous state
             console.error('Bulk accept error:', error);
+            setOrders(previousOrders);
             const errorMessage = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail
                 || 'Failed to accept orders';
             alert(errorMessage);
@@ -175,7 +217,7 @@ export default function OrderList() {
     }, [selectedOrderIds, orders, pendingOrders, loadOrders]);
 
     /**
-     * Bulk deliver accepted orders
+     * Bulk deliver accepted orders with OPTIMISTIC UI
      */
     const handleBulkDeliver = useCallback(async () => {
         const orderIds = selectedOrderIds.size > 0
@@ -189,16 +231,32 @@ export default function OrderList() {
             return;
         }
 
+        // Store previous states for rollback
+        const previousOrders = [...orders];
+
+        // 1. OPTIMISTIC UPDATE - Update UI immediately
+        setOrders(prev => prev.map(order =>
+            orderIds.includes(order.id)
+                ? { ...order, status: 'delivered' as OrderStatus }
+                : order
+        ));
         setIsBulkUpdating(true);
+
         try {
+            // 2. Make API call
             const result = await api.vendor.bulkUpdateOrderStatus(orderIds, 'delivered');
+
+            // 3. SUCCESS - Handle partial failures
             if (result.failed_count > 0) {
                 alert(`Delivered ${result.updated_count} orders. ${result.failed_count} failed.`);
+                // Refresh to get accurate state for failed orders
+                loadOrders(true);
             }
-            await loadOrders();
             setSelectedOrderIds(new Set());
         } catch (error: unknown) {
+            // 4. FAILURE - Revert to previous state
             console.error('Bulk deliver error:', error);
+            setOrders(previousOrders);
             const errorMessage = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail
                 || 'Failed to deliver orders';
             alert(errorMessage);

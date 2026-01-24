@@ -394,16 +394,40 @@ export default function OrdersPage() {
 
     const handleCancel = async () => {
         if (!orderToCancel) return;
-        setCancellingOrderId(orderToCancel.id);
+
+        // Store previous order for rollback
+        const orderId = orderToCancel.id;
+        const previousOrder = allOrders.find(o => o.id === orderId);
+
+        // 1. OPTIMISTIC UPDATE - Update UI immediately
+        setAllOrders(prev => prev.map(order =>
+            order.id === orderId
+                ? { ...order, status: 'cancelled_by_customer' as Order['status'] }
+                : order
+        ));
+        setCancellingOrderId(orderId);
         setShowCancelDialog(false);
+        setOrderToCancel(null);
+
         try {
-            await api.customer.cancelOrder(orderToCancel.id);
-            await loadOrders(true);
+            // 2. Make API call
+            await api.customer.cancelOrder(orderId);
+
+            // 3. SUCCESS - Silent refresh to sync with server
+            loadOrders(true);
         } catch (e) {
-            console.error(e); // Handle error better in real app
+            // 4. FAILURE - Revert to previous state
+            console.error('Cancel order error:', e);
+            if (previousOrder) {
+                setAllOrders(prev => prev.map(order =>
+                    order.id === orderId
+                        ? previousOrder
+                        : order
+                ));
+            }
+            alert('Failed to cancel order. Please try again.');
         } finally {
             setCancellingOrderId(null);
-            setOrderToCancel(null);
         }
     };
 
