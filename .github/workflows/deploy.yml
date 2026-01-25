@@ -1,0 +1,36 @@
+name: Deploy TheLSC Backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/deploy.yml'
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      # Setup Python (for testing if needed, though zip deploy handles dependencies on server)
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          
+      # Create ZIP file of the backend directory
+      - name: Zip Backend
+        run: |
+          cd backend
+          zip -r ../backend.zip .
+          cd ..
+          
+      # Deploy using Azure WebApps Action
+      - name: Deploy to Azure Web App
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: 'thelsc-backend-api'  # Your App Name
+          publish-profile: ${{ secrets.AZURE_PUBLISH_PROFILE }} 
+          package: './backend.zip'
