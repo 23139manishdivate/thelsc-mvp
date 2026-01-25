@@ -13,7 +13,7 @@ import logging
 
 from src.core.database import get_db
 from src.core.cache import vendor_cache, make_cache_key
-from src.shared.models import Vendor, VendorAvailability
+from src.shared.models import Vendor, VendorAvailability, is_postgres
 from src.shared.schemas import (
     VendorDiscoveryResponse, VendorDiscoveryWithAvailability,
     MealAvailability, VendorAvailabilityDisplay,
@@ -57,9 +57,14 @@ async def _fetch_vendors_from_db(
     query = select(Vendor).where(Vendor.is_active == True)
     
     if area:
-        query = query.where(
-            cast(Vendor.service_areas, String).like(f'%"{area}"%')
-        )
+        if is_postgres:
+            # Postgres ARRAY check - simpler and correct for ARRAY(String)
+            query = query.where(Vendor.service_areas.any(area))
+        else:
+            # SQLite JSON string check
+            query = query.where(
+                cast(Vendor.service_areas, String).like(f'%"{area}"%')
+            )
     
     result = await db.execute(query)
     vendors = result.scalars().all()
@@ -134,7 +139,8 @@ async def discover_vendors(
     Vendors rarely change, and availability updates daily.
     """
     # Build cache key based on area filter
-    cache_key = f"discover_vendors:{area or 'all'}"
+    # BUMPED VERSION TO v2 to invalidate bad cache
+    cache_key = f"discover_vendors_v2:{area or 'all'}"
     
     # Try cache first
     cached_result = await vendor_cache.get(cache_key)
