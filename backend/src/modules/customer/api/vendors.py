@@ -12,7 +12,10 @@ from datetime import timedelta
 import logging
 
 from src.core.database import get_db
-from src.core.cache import vendor_cache, make_cache_key
+from src.core.database import get_db
+# from src.core.cache import vendor_cache, make_cache_key # Deprecated
+from src.shared.utils.redis_cache import cache_get, cache_set
+from src.shared.utils.rate_limiter import rate_limit_dependency
 from src.shared.models import Vendor, VendorAvailability, is_postgres
 from src.shared.schemas import (
     VendorDiscoveryResponse, VendorDiscoveryWithAvailability,
@@ -126,7 +129,7 @@ async def _fetch_vendors_from_db(
     return response
 
 
-@router.get("/vendors", response_model=List[VendorDiscoveryWithAvailability])
+@router.get("/vendors", response_model=List[VendorDiscoveryWithAvailability], dependencies=[Depends(rate_limit_dependency)])
 async def discover_vendors(
     response: Response,
     area: Optional[str] = None,
@@ -135,32 +138,36 @@ async def discover_vendors(
     """
     Discovery feed: Get list of vendors with availability info.
     
-    This endpoint is cached for 5 minutes to reduce database load.
+    This endpoint is cached for 5 minutes (Redis) to reduce database load.
     Vendors rarely change, and availability updates daily.
     """
     # Build cache key based on area filter
-    # BUMPED VERSION TO v2 to invalidate bad cache
-    cache_key = f"discover_vendors_v2:{area or 'all'}"
+    cache_key = f"discover_vendors_v3:{area or 'all'}"
     
-    # Try cache first
-    cached_result = await vendor_cache.get(cache_key)
+    # Try Redis cache first
+    cached_result = await cache_get(cache_key)
     if cached_result is not None:
-        logger.debug(f"[VendorAPI] Cache HIT for {cache_key}")
+        logger.debug(f"[VendorAPI] Redis Cache HIT for {cache_key}")
         # Add cache headers for edge caching
         response.headers["Cache-Control"] = "public, s-maxage=300, stale-while-revalidate=600"
         response.headers["X-Cache"] = "HIT"
+        # Since we stored the Pydantic dicts in Redis, we can return them directly
+        # But FastApi response_model will re-validate them. Safe.
         return cached_result
     
     # Cache miss - fetch from database
-    logger.debug(f"[VendorAPI] Cache MISS for {cache_key}")
+    logger.debug(f"[VendorAPI] Redis Cache MISS for {cache_key}")
     vendors = await _fetch_vendors_from_db(area, db)
     
+    # Serialize vendors to dicts for JSON serialization in Redis
+    # Pydantic v2 uses model_dump(), v1 uses dict(). FastAPI handles the response serialization usually,
+    # but we need to serialize for Redis.
+    vendors_data = [v.model_dump() if hasattr(v, 'model_dump') else v.dict() for v in vendors]
+    
     # Store in cache
-    await vendor_cache.set(cache_key, vendors, VENDOR_CACHE_TTL)
+    await cache_set(cache_key, vendors_data, VENDOR_CACHE_TTL)
     
     # Add cache headers for edge caching
-    # s-maxage: CDN can cache for 5 minutes
-    # stale-while-revalidate: Serve stale for 10 minutes while revalidating
     response.headers["Cache-Control"] = "public, s-maxage=300, stale-while-revalidate=600"
     response.headers["X-Cache"] = "MISS"
     
