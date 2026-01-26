@@ -95,29 +95,48 @@ if "sqlite" in DATABASE_URL:
     }
     logger.info("SQLite configured with StaticPool for fast local development")
 elif "postgres" in DATABASE_URL:
-    # PostgreSQL with pgbouncer - disable prepared statements
-    # This is CRITICAL for pgbouncer compatibility
-    # The parameter gets passed directly to asyncpg.connect()
-    connect_args = {
-        "statement_cache_size": 0,  # Disable prepared statements for pgbouncer
-        "server_settings": {
-            "jit": "off"  # Disable JIT to avoid issues with pgbouncer
-        },
-        "command_timeout": 30,  # 30 second timeout for queries (reduced from 120s)
-        "timeout": 15,  # 15 second connection timeout (reduced from 60s)
-        "ssl": "require", # Force SSL for Azure/Production
-    }
-    
-    # Production-optimized engine settings for PostgreSQL
-    # Use NullPool to delegate connection pooling entirely to PgBouncer
-    # This prevents the application from holding idle connections and exhaustion errors
-    engine_kwargs = {
-        "echo": False,  # Disable SQL logging for performance (was causing log spam)
-        "poolclass": NullPool,
-        "query_cache_size": 0,  # Disable SQLAlchemy query caching - CRITICAL for PgBouncer
-    }
-    
-    logger.info(f"PostgreSQL configured with PgBouncer support + SSL - query_cache_size=0, statement_cache_size=0")
+    # Check if using PgBouncer (default to False for Azure native/Neon)
+    is_using_pgbouncer = os.getenv("IS_USING_PGBOUNCER", "false").lower() == "true"
+
+    if is_using_pgbouncer:
+        # PostgreSQL with pgbouncer - disable prepared statements
+        # This is CRITICAL for pgbouncer compatibility
+        # The parameter gets passed directly to asyncpg.connect()
+        connect_args = {
+            "statement_cache_size": 0,  # Disable prepared statements for pgbouncer
+            "server_settings": {
+                "jit": "off"  # Disable JIT to avoid issues with pgbouncer
+            },
+            "command_timeout": 30,  # 30 second timeout for queries (reduced from 120s)
+            "timeout": 15,  # 15 second connection timeout (reduced from 60s)
+            "ssl": "require", # Force SSL for Azure/Production
+        }
+        
+        # Production-optimized engine settings for PostgreSQL with PgBouncer
+        # Use NullPool to delegate connection pooling entirely to PgBouncer
+        engine_kwargs = {
+            "echo": False,  # Disable SQL logging for performance
+            "poolclass": NullPool,
+            "query_cache_size": 0,  # Disable SQLAlchemy query caching - CRITICAL for PgBouncer
+        }
+        logger.info(f"PostgreSQL configured with PgBouncer support (NullPool) + SSL")
+    else:
+        # PostgreSQL Direct Connection (Azure Flexible Server / Neon)
+        # Use Application-side pooling (QueuePool is default in SQLAlchemy)
+        connect_args = {
+            "command_timeout": 30,
+            "timeout": 15,
+            "ssl": "require",
+        }
+        
+        engine_kwargs = {
+            "echo": False,
+            "pool_size": 5,        # Maintain 5 connections open
+            "max_overflow": 10,    # Allow up to 15 total connections during spikes
+            "pool_pre_ping": True, # Verify connections before use (handle Azure idle disconnects)
+            "pool_recycle": 300,   # Recycle connections every 5 minutes to prevent stale connections
+        }
+        logger.info(f"PostgreSQL configured with QueuePool (Azure Native) + SSL")
 
 # Create engine with optimized settings
 engine = create_async_engine(
