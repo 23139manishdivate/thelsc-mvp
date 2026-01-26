@@ -13,7 +13,7 @@ from src.core.database import Base
 
 # Detect database type from URL
 db_url = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./tiffin.db")
-is_postgres = 'postgresql' in db_url or 'asyncpg' in db_url
+is_postgres = 'postgres' in db_url or 'postgresql' in db_url or 'asyncpg' in db_url
 
 if is_postgres:
     from sqlalchemy.dialects.postgresql import UUID, ARRAY

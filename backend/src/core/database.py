@@ -58,22 +58,25 @@ if ("postgresql" in DATABASE_URL or "postgres" in DATABASE_URL) and "?" in DATAB
     url_parts = urllib.parse.urlparse(DATABASE_URL)
     qs = urllib.parse.parse_qs(url_parts.query)
     
-    # Remove pgbouncer param if present
-    if 'pgbouncer' in qs:
-        del qs['pgbouncer']
+    # Remove pgbouncer and sslmode params if present
+    # sslmode is a libpq param, asyncpg uses 'ssl' param or connect_args
+    keys_to_remove = ['pgbouncer', 'sslmode']
+    for key in keys_to_remove:
+        if key in qs:
+            del qs[key]
         
-        # Rebuild query string
-        new_query = urllib.parse.urlencode(qs, doseq=True)
+    # Rebuild query string
+    new_query = urllib.parse.urlencode(qs, doseq=True)
         
-        # Rebuild URL
-        DATABASE_URL = urllib.parse.urlunparse((
-            url_parts.scheme,
-            url_parts.netloc,
-            url_parts.path,
-            url_parts.params,
-            new_query,
-            url_parts.fragment
-        ))
+    # Rebuild URL
+    DATABASE_URL = urllib.parse.urlunparse((
+        url_parts.scheme,
+        url_parts.netloc,
+        url_parts.path,
+        url_parts.params,
+        new_query,
+        url_parts.fragment
+    ))
 
 # Configure connection arguments based on database type
 connect_args = {}
@@ -102,6 +105,7 @@ elif "postgres" in DATABASE_URL:
         },
         "command_timeout": 30,  # 30 second timeout for queries (reduced from 120s)
         "timeout": 15,  # 15 second connection timeout (reduced from 60s)
+        "ssl": "require", # Force SSL for Azure/Production
     }
     
     # Production-optimized engine settings for PostgreSQL
@@ -113,7 +117,7 @@ elif "postgres" in DATABASE_URL:
         "query_cache_size": 0,  # Disable SQLAlchemy query caching - CRITICAL for PgBouncer
     }
     
-    logger.info(f"PostgreSQL configured with PgBouncer support - query_cache_size=0, statement_cache_size=0")
+    logger.info(f"PostgreSQL configured with PgBouncer support + SSL - query_cache_size=0, statement_cache_size=0")
 
 # Create engine with optimized settings
 engine = create_async_engine(
