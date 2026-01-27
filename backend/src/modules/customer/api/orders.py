@@ -61,9 +61,11 @@ async def place_order(
     """Place a new order."""
     user = current["user"]
     
-    vendor_id_str = str(order_data.vendor_id)
+    # Convert UUID to string if needed, but for Postgres UUIDType typically expects/handles UUID objects
+    # However, to be consistently safe with the optimized queries below, we use the object directly attributes
+    
     vendor_result = await db.execute(
-        select(Vendor).where(Vendor.id == vendor_id_str, Vendor.is_active == True)
+        select(Vendor).where(Vendor.id == order_data.vendor_id, Vendor.is_active == True)
     )
     vendor = vendor_result.scalar_one_or_none()
     
@@ -77,7 +79,7 @@ async def place_order(
     
     availability_result = await db.execute(
         select(VendorAvailability).where(
-            VendorAvailability.vendor_id == vendor_id_str,
+            VendorAvailability.vendor_id == order_data.vendor_id,
             VendorAvailability.date == today
         )
     )
@@ -129,18 +131,28 @@ async def place_order(
                 detail=f"Dinner orders must be placed before {cutoff_time_str}. Current time: {current_time_only.strftime('%H:%M')}. Ordering window has closed for today."
             )
     
+    # Batch fetch menu items to avoid N+1 queries
+    item_ids = [item.menu_item_id for item in order_data.items]
+    
+    # Fetch all requested items in one query
+    # NOTE: We pass UUIDs directly, not strings, to respect PostgreSQL UUIDType
+    menu_items_result = await db.execute(
+        select(MenuItem).where(
+            MenuItem.id.in_(item_ids),
+            MenuItem.vendor_id == order_data.vendor_id,
+            MenuItem.is_available == True
+        )
+    )
+    menu_items = menu_items_result.scalars().all()
+    
+    # Create lookup map for validation
+    menu_items_map = {item.id: item for item in menu_items}
+    
     total_amount = Decimal(0)
     order_items_data = []
     
     for item in order_data.items:
-        menu_item_result = await db.execute(
-            select(MenuItem).where(
-                MenuItem.id == str(item.menu_item_id),
-                MenuItem.vendor_id == vendor_id_str,
-                MenuItem.is_available == True
-            )
-        )
-        menu_item = menu_item_result.scalar_one_or_none()
+        menu_item = menu_items_map.get(item.menu_item_id)
         
         if not menu_item:
             raise HTTPException(
