@@ -134,16 +134,30 @@ async def place_order(
     # Batch fetch menu items to avoid N+1 queries
     item_ids = [item.menu_item_id for item in order_data.items]
     
-    # Fetch all requested items in one query
-    # NOTE: We pass UUIDs directly, not strings, to respect PostgreSQL UUIDType
-    menu_items_result = await db.execute(
-        select(MenuItem).where(
-            MenuItem.id.in_(item_ids),
-            MenuItem.vendor_id == order_data.vendor_id,
-            MenuItem.is_available == True
+    # Handle DB-specific UUID requirements
+    # SQLite uses String(36) for UUIDs, requiring string conversion
+    # Postgres uses native UUID, requiring UUID objects
+    from src.shared.models import is_postgres
+    if not is_postgres:
+        query_ids = [str(items_id) for items_id in item_ids]
+    else:
+        query_ids = item_ids
+
+    try:
+        # Fetch all requested items in one query
+        menu_items_result = await db.execute(
+            select(MenuItem).where(
+                MenuItem.id.in_(query_ids),
+                MenuItem.vendor_id == order_data.vendor_id,
+                MenuItem.is_available == True
+            )
         )
-    )
-    menu_items = menu_items_result.scalars().all()
+        menu_items = menu_items_result.scalars().all()
+    except Exception as e:
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.error(f"Error fetching menu items: {e} | Type: {type(e)} | Query IDs: {query_ids}")
+        raise HTTPException(status_code=500, detail=f"Database error while fetching items: {str(e)}")
     
     # Create lookup map for validation
     menu_items_map = {item.id: item for item in menu_items}
