@@ -422,15 +422,21 @@ class NotificationService:
         """
         Execute push notification tasks without needing DB access.
         This can safely run after the request is complete.
+        Also cleans up expired (410) subscriptions from the database.
         """
+        expired_endpoints = []
+        
         for task in tasks:
             try:
                 if task['type'] == 'web':
-                    await self._send_web_push_standalone(
+                    success = await self._send_web_push_standalone(
                         task['subscription_info'],
                         task['push_data'],
                         task['user_id'],
                     )
+                    if not success:
+                        # Check if it was a 410 by looking at the endpoint
+                        expired_endpoints.append(task['subscription_info']['endpoint'])
                 elif task['type'] == 'expo':
                     from src.modules.notifications.services.expo_push import send_expo_push
                     result = await send_expo_push(
@@ -446,6 +452,29 @@ class NotificationService:
                         logger.warning(f"[Expo Push] ❌ Failed: {result.get('error', 'unknown')}")
             except Exception as e:
                 logger.error(f"[Push] Task execution failed: {e}")
+        
+        # Clean up expired subscriptions from database
+        if expired_endpoints:
+            try:
+                from src.core.database import AsyncSessionLocal
+                async with AsyncSessionLocal() as cleanup_session:
+                    for endpoint in expired_endpoints:
+                        try:
+                            result = await cleanup_session.execute(
+                                select(PushSubscription).where(
+                                    PushSubscription.endpoint == endpoint
+                                )
+                            )
+                            expired_sub = result.scalar_one_or_none()
+                            if expired_sub:
+                                await cleanup_session.delete(expired_sub)
+                                logger.info(f"[Push Cleanup] Deleted expired subscription: {endpoint[:50]}...")
+                        except Exception as e:
+                            logger.warning(f"[Push Cleanup] Failed to delete: {e}")
+                    await cleanup_session.commit()
+                    logger.info(f"[Push Cleanup] Cleaned up {len(expired_endpoints)} expired subscription(s)")
+            except Exception as e:
+                logger.warning(f"[Push Cleanup] Bulk cleanup failed: {e}")
     
     async def _send_web_push_standalone(
         self,
