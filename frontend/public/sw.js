@@ -151,6 +151,7 @@ self.addEventListener('fetch', (event) => {
 // Push notification handler - Enhanced with rich content support
 self.addEventListener('push', (event) => {
   console.log('[SW] Push notification received');
+  console.log('[SW] Notification.permission:', Notification.permission);
 
   // Parse push payload safely
   let data = {};
@@ -158,13 +159,18 @@ self.addEventListener('push', (event) => {
   if (event.data) {
     try {
       data = event.data.json();
+      console.log('[SW] Push data parsed:', JSON.stringify(data));
     } catch (e) {
       // If JSON parsing fails, try to get text
+      const textData = event.data.text();
+      console.log('[SW] Push data (text fallback):', textData);
       data = {
         title: 'The LSC',
-        body: event.data.text() || 'You have a new notification',
+        body: textData || 'You have a new notification',
       };
     }
+  } else {
+    console.log('[SW] Push event has no data, using defaults');
   }
 
   // Extract notification details with fallbacks
@@ -206,7 +212,7 @@ self.addEventListener('push', (event) => {
     body: data.body || data.message || 'You have a new notification',
     icon: '/icons/icon-192.png',
     badge: getBadgeIcon(data.type),
-    tag: data.tag || data.type || 'default',
+    tag: data.tag || data.type || 'default-' + Date.now(),
     renotify: true,
     requireInteraction: isCritical,
     silent: false,
@@ -236,41 +242,39 @@ self.addEventListener('push', (event) => {
     options.body = `${data.data.customer_name}: ${options.body}`;
   }
 
-  // Show the notification with optional grouping
+  console.log('[SW] About to call showNotification with title:', title);
+  console.log('[SW] Notification options:', JSON.stringify(options));
+
+  // Show the notification
   event.waitUntil(
     (async () => {
-      // Check for existing notifications of the same type to enable grouping
-      const existingNotifications = await self.registration.getNotifications({
-        tag: options.tag,
-      });
-
-      // If there are existing notifications of the same type, group them
-      if (existingNotifications.length > 0 && options.tag.includes('order')) {
-        // Close existing notifications
-        existingNotifications.forEach((n) => n.close());
-
-        // Show grouped notification
-        const count = existingNotifications.length + 1;
-        const groupOptions = {
-          ...options,
-          body: `You have ${count} new ${getNotificationTypeLabel(data.type)} notifications`,
-          tag: `${data.type}_grouped`,
-          data: {
-            ...options.data,
-            grouped: true,
-            count: count,
-          },
-        };
-
-        await self.registration.showNotification(`${count} New Notifications`, groupOptions);
-      } else {
-        // Show individual notification
+      try {
+        // Show individual notification (skip grouping for reliability)
         await self.registration.showNotification(title, options);
+        console.log('[SW] ✅ showNotification() resolved successfully!');
+
+        // Also notify connected clients that push was processed
+        const clients = await self.clients.matchAll({ type: 'window' });
+        clients.forEach(client => {
+          client.postMessage({
+            type: 'PUSH_RECEIVED_DEBUG',
+            title: title,
+            body: options.body,
+            timestamp: Date.now(),
+          });
+        });
+
+      } catch (showError) {
+        console.error('[SW] ❌ showNotification() FAILED:', showError);
       }
 
       // Update badge count if supported
-      if ('setAppBadge' in navigator) {
-        updateAppBadge();
+      try {
+        if ('setAppBadge' in navigator) {
+          updateAppBadge();
+        }
+      } catch (badgeError) {
+        // Non-fatal
       }
     })()
   );
