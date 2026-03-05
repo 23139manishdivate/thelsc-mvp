@@ -1,20 +1,24 @@
 # TheLSC Mobile API Reference
 
-## Complete API Endpoint Documentation for React Native + Expo
+## Complete Backend API Specification for Mobile Development
 
-> **Purpose**: This document provides a complete API reference with request/response examples for mobile app development. All endpoints are tested and derived from the actual backend implementation.
-
----
-
-## Table of Contents
-
-1. [Base Configuration](#base-configuration)
-2. [Authentication](#authentication)
-3. [Customer Endpoints](#customer-endpoints)
-4. [Vendor Endpoints](#vendor-endpoints)
-5. [Notification Endpoints](#notification-endpoints)
-6. [Push Subscription Endpoints](#push-subscription-endpoints)
-7. [Error Handling](#error-handling)
+> **Source of Truth**: Derived from direct analysis of backend source code as of February 2026.
+>
+> **Module Locations**:
+>
+> - `backend/src/modules/users/router.py` — User sync
+> - `backend/src/modules/auth/router.py` — Legacy auth (deprecated for mobile)
+> - `backend/src/modules/customer/api/vendors.py` — Customer vendor discovery
+> - `backend/src/modules/customer/api/orders.py` — Customer orders/menu
+> - `backend/src/modules/vendor/api/orders.py` — Vendor orders
+> - `backend/src/modules/vendor/api/profile.py` — Vendor profile/menu
+> - `backend/src/modules/vendor/api/analytics.py` — Vendor analytics
+> - `backend/src/modules/vendor/api/availability.py` — Vendor availability
+> - `backend/src/modules/vendor/api/customers.py` — Vendor customer directory
+> - `backend/src/modules/vendor/api/billing.py` — Vendor billing
+> - `backend/src/modules/customer/api/billing.py` — Customer billing
+> - `backend/src/modules/notifications/api/notification_router.py` — Notifications
+> - `backend/src/modules/notifications/api/push_router.py` — Push subscriptions
 
 ---
 
@@ -22,1064 +26,918 @@
 
 ### API Base URL
 
-```typescript
-// Development
-const API_URL = 'http://localhost:8000';
-
-// Production
-const API_URL = 'https://thelsc-backend.onrender.com';
-
-// Mobile (Expo)
-const API_URL = process.env.EXPO_PUBLIC_API_URL;
+```
+Production: https://thelsc-backend-api.azurewebsites.net/api/v1
+Development: http://127.0.0.1:8000/api/v1
 ```
 
-### Headers
+**CRITICAL**: Mobile MUST use the `/api/v1` prefix. All routes are mounted under both root and `/api/v1` in `server.py`, but mobile should exclusively use the versioned path.
 
-```typescript
-// All authenticated requests require:
-{
-    'Authorization': 'Bearer <clerk_jwt_token>',
-    'Content-Type': 'application/json',
-}
+### Authentication
 
-// Public endpoints (no auth required):
-{
-    'Content-Type': 'application/json',
-}
+All authenticated endpoints require the `Authorization` header:
+
+```
+Authorization: Bearer <clerk_jwt_token>
 ```
 
-### Axios Client Setup (Recommended for Mobile)
+Token is an RS256 JWT issued by Clerk, validated by the backend via JWKS endpoint (`CLERK_JWKS_URL`). The `sub` claim contains the Clerk user ID, which the backend maps to its `users.clerk_id` column.
 
-```typescript
-import axios from 'axios';
-import { getToken } from '@clerk/clerk-expo';
+### Response Headers
 
-const apiClient = axios.create({
-    baseURL: process.env.EXPO_PUBLIC_API_URL,
-    timeout: 15000,
-    headers: {
-        'Content-Type': 'application/json',
-    },
-});
+Every response includes (from `TimingMiddleware`):
 
-// Request interceptor for auth token
-apiClient.interceptors.request.use(async (config) => {
-    try {
-        const token = await getToken();
-        if (token) {
-            config.headers.Authorization = `Bearer ${token}`;
-        }
-    } catch (error) {
-        console.warn('Failed to get auth token:', error);
-    }
-    return config;
-});
-
-// Response interceptor for error handling
-apiClient.interceptors.response.use(
-    (response) => response,
-    (error) => {
-        if (error.response?.status === 401) {
-            // Handle token expiration - trigger re-auth
-        }
-        return Promise.reject(error);
-    }
-);
-```
-
----
-
-## Authentication
-
-### POST /users/sync
-
-**Purpose**: Sync Clerk user to backend database after authentication.
-
-**Auth Required**: ✅ Yes
-
-**Request**:
-
-```typescript
-interface UserSyncRequest {
-    email: string;           // Required
-    name: string;            // Required
-    role: 'customer' | 'vendor';  // Required
-    phone?: string;          // Optional
-}
-```
-
-**Example**:
-
-```typescript
-const response = await apiClient.post('/users/sync', {
-    email: 'user@example.com',
-    name: 'John Doe',
-    role: 'customer',
-    phone: '9876543210'
-});
-```
-
-**Response (200)**:
-
-```json
-{
-    "id": "550e8400-e29b-41d4-a716-446655440000",
-    "clerk_id": "user_2abc123",
-    "email": "user@example.com",
-    "is_new_user": true
-}
-```
-
-**Error Responses**:
-
-- `400`: User with different role already exists
-- `401`: Invalid or missing token
-- `422`: Validation error (missing fields)
-
----
-
-### GET /users/me
-
-**Purpose**: Get current authenticated user profile.
-
-**Auth Required**: ✅ Yes
-
-**Example**:
-
-```typescript
-const response = await apiClient.get('/users/me');
-```
-
-**Response (200)**:
-
-```json
-{
-    "id": "550e8400-e29b-41d4-a716-446655440000",
-    "clerk_id": "user_2abc123",
-    "email": "user@example.com",
-    "phone": "9876543210",
-    "role": "customer",
-    "name": "John Doe",
-    "created_at": "2024-01-15T10:30:00+05:30"
-}
-```
-
----
-
-## Customer Endpoints
-
-### GET /customer/vendors
-
-**Purpose**: Discover vendors by pincode/service area.
-
-**Auth Required**: ❌ No
-
-**Query Parameters**:
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| area | string | No | Pincode to filter vendors |
-
-**Example**:
-
-```typescript
-const response = await apiClient.get('/customer/vendors', {
-    params: { area: '110001' }
-});
-```
-
-**Response (200)**:
-
-```json
-[
-    {
-        "id": "vendor-uuid-1",
-        "business_name": "Mom's Kitchen",
-        "address": "123 Main Street, Delhi",
-        "service_areas": ["110001", "110002", "110003"],
-        "is_active": true,
-        "lunch_cutoff_time": "09:30",
-        "dinner_cutoff_time": "17:00",
-        "availability": {
-            "today": {
-                "lunch": true,
-                "dinner": true
-            },
-            "tomorrow": {
-                "lunch": true,
-                "dinner": false
-            }
-        }
-    }
-]
-```
-
----
-
-### POST /customer/set-default
-
-**Purpose**: Set a vendor as the customer's default vendor.
-
-**Auth Required**: ✅ Yes
-
-**Business Rule**: Customer must have 21 orders with current vendor before changing.
-
-**Request**:
-
-```typescript
-interface SetDefaultVendorRequest {
-    vendor_id: string;  // UUID
-}
-```
-
-**Example**:
-
-```typescript
-const response = await apiClient.post('/customer/set-default', {
-    vendor_id: 'vendor-uuid-1'
-});
-```
-
-**Response (200)**:
-
-```json
-{
-    "message": "Default vendor set successfully",
-    "vendor_id": "vendor-uuid-1"
-}
-```
-
-**Error (400)** - Lock in effect:
-
-```json
-{
-    "error": true,
-    "message": "You need 15 more orders with your current vendor this month to change. Current progress: 6/21 orders.",
-    "status_code": 400
-}
-```
-
----
-
-### GET /customer/default-vendor
-
-**Purpose**: Get the customer's current default vendor.
-
-**Auth Required**: ✅ Yes
-
-**Example**:
-
-```typescript
-const response = await apiClient.get('/customer/default-vendor');
-```
-
-**Response (200)** - Has default:
-
-```json
-{
-    "id": "vendor-uuid-1",
-    "business_name": "Mom's Kitchen",
-    "address": "123 Main Street, Delhi",
-    "service_areas": ["110001", "110002"],
-    "is_active": true,
-    "lunch_cutoff_time": "09:30",
-    "dinner_cutoff_time": "17:00"
-}
-```
-
-**Response (200)** - No default:
-
-```json
-null
-```
-
----
-
-### GET /customer/vendor-lock-status
-
-**Purpose**: Get the customer's vendor lock status and monthly progress.
-
-**Auth Required**: ✅ Yes
-
-**Example**:
-
-```typescript
-const response = await apiClient.get('/customer/vendor-lock-status');
-```
-
-**Response (200)**:
-
-```json
-{
-    "has_default_vendor": true,
-    "default_vendor_id": "vendor-uuid-1",
-    "monthly_order_count": 8,
-    "is_locked": true,
-    "orders_remaining": 13
-}
-```
-
----
-
-### GET /customer/menu/{vendor_id}
-
-**Purpose**: Get available menu items for a vendor.
-
-**Auth Required**: ❌ No
-
-**Path Parameters**:
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| vendor_id | UUID | Vendor's unique ID |
-
-**Example**:
-
-```typescript
-const response = await apiClient.get(`/customer/menu/${vendorId}`);
-```
-
-**Response (200)**:
-
-```json
-[
-    {
-        "id": "menu-item-uuid-1",
-        "vendor_id": "vendor-uuid-1",
-        "item_name": "Dal Tadka",
-        "description": "Yellow lentils tempered with spices",
-        "price": 60.00,
-        "is_available": true,
-        "created_at": "2024-01-10T00:00:00+05:30"
-    },
-    {
-        "id": "menu-item-uuid-2",
-        "vendor_id": "vendor-uuid-1",
-        "item_name": "Aloo Sabzi",
-        "description": "Potato curry with spices",
-        "price": 50.00,
-        "is_available": true,
-        "created_at": "2024-01-10T00:00:00+05:30"
-    }
-]
-```
-
----
-
-### POST /customer/order
-
-**Purpose**: Place a new order.
-
-**Auth Required**: ✅ Yes
-
-**Business Rules**:
-
-- Must be before cutoff time for meal type
-- Vendor must be available for the meal type
-- All items must be from the same vendor
-- Menu items must be available
-
-**Request**:
-
-```typescript
-interface OrderCreate {
-    vendor_id: string;              // UUID
-    meal_type: 'lunch' | 'dinner';
-    items: {
-        menu_item_id: string;       // UUID
-        quantity: number;           // Positive integer
-    }[];
-    delivery_address?: string;      // Optional, uses profile address if not provided
-}
-```
-
-**Example**:
-
-```typescript
-const response = await apiClient.post('/customer/order', {
-    vendor_id: 'vendor-uuid-1',
-    meal_type: 'lunch',
-    items: [
-        { menu_item_id: 'menu-item-uuid-1', quantity: 1 },
-        { menu_item_id: 'menu-item-uuid-2', quantity: 2 }
-    ]
-});
-```
-
-**Response (200)**:
-
-```json
-{
-    "id": "order-uuid-1",
-    "vendor_id": "vendor-uuid-1",
-    "vendor_name": "Mom's Kitchen",
-    "status": "pending",
-    "total_amount": 160.00,
-    "order_date": "2024-01-15T08:45:00+05:30",
-    "meal_type": "lunch",
-    "items": [
-        {
-            "id": "order-item-uuid-1",
-            "menu_item_id": "menu-item-uuid-1",
-            "quantity": 1,
-            "price_at_time": 60.00,
-            "item_name": "Dal Tadka"
-        },
-        {
-            "id": "order-item-uuid-2",
-            "menu_item_id": "menu-item-uuid-2",
-            "quantity": 2,
-            "price_at_time": 50.00,
-            "item_name": "Aloo Sabzi"
-        }
-    ]
-}
-```
-
-**Error (400)** - After cutoff:
-
-```json
-{
-    "error": true,
-    "message": "Lunch orders must be placed before 09:30. Current time: 10:15. Please try again tomorrow after midnight.",
-    "status_code": 400
-}
-```
-
-**Error (400)** - Vendor unavailable:
-
-```json
-{
-    "error": true,
-    "message": "Mom's Kitchen is not accepting lunch orders today. Please try again another day or contact the vendor.",
-    "status_code": 400
-}
-```
-
----
-
-### GET /customer/orders
-
-**Purpose**: Get all orders for the current customer.
-
-**Auth Required**: ✅ Yes
-
-**Example**:
-
-```typescript
-const response = await apiClient.get('/customer/orders');
-```
-
-**Response (200)**:
-
-```json
-[
-    {
-        "id": "order-uuid-1",
-        "vendor_id": "vendor-uuid-1",
-        "vendor_name": "Mom's Kitchen",
-        "status": "delivered",
-        "total_amount": 160.00,
-        "order_date": "2024-01-15T08:45:00+05:30",
-        "meal_type": "lunch",
-        "items": [...]
-    },
-    {
-        "id": "order-uuid-2",
-        "vendor_id": "vendor-uuid-1",
-        "vendor_name": "Mom's Kitchen",
-        "status": "pending",
-        "total_amount": 120.00,
-        "order_date": "2024-01-16T08:30:00+05:30",
-        "meal_type": "dinner",
-        "items": [...]
-    }
-]
-```
-
----
-
-### POST /customer/orders/{order_id}/cancel
-
-**Purpose**: Cancel an order (before cutoff time).
-
-**Auth Required**: ✅ Yes
-
-**Path Parameters**:
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| order_id | UUID | Order's unique ID |
-
-**Business Rules**:
-
-- Only `pending` or `accepted` orders can be cancelled
-- Must be before meal type cutoff time
-- Order must belong to authenticated customer
-
-**Example**:
-
-```typescript
-const response = await apiClient.post(`/customer/orders/${orderId}/cancel`);
-```
-
-**Response (200)**:
-
-```json
-{
-    "id": "order-uuid-1",
-    "vendor_id": "vendor-uuid-1",
-    "vendor_name": "Mom's Kitchen",
-    "status": "cancelled_by_customer",
-    "total_amount": 160.00,
-    "order_date": "2024-01-15T08:45:00+05:30",
-    "meal_type": "lunch",
-    "items": [...]
-}
-```
-
-**Error (400)**:
-
-```json
-{
-    "error": true,
-    "message": "Cannot cancel order after 09:30. Cutoff time has passed.",
-    "status_code": 400
-}
-```
-
----
-
-### GET /customer/billing
-
-**Purpose**: Get billing summary grouped by vendor.
-
-**Auth Required**: ✅ Yes
-
-**Example**:
-
-```typescript
-const response = await apiClient.get('/customer/billing');
-```
-
-**Response (200)**:
-
-```json
-{
-    "total_due": 2500.00,
-    "order_count": 15,
-    "vendor_groups": [
-        {
-            "vendor_id": "vendor-uuid-1",
-            "vendor_name": "Mom's Kitchen",
-            "total_amount": 2500.00,
-            "orders": [
-                {
-                    "id": "order-uuid-1",
-                    "status": "delivered",
-                    "total_amount": 160.00,
-                    "order_date": "2024-01-15T08:45:00+05:30",
-                    "meal_type": "lunch",
-                    "items": [...]
-                }
-            ]
-        }
-    ]
-}
-```
-
----
-
-## Vendor Endpoints
-
-### POST /vendor/profile
-
-**Purpose**: Create or update vendor profile.
-
-**Auth Required**: ✅ Yes (Vendor role)
-
-**Request**:
-
-```typescript
-interface VendorProfileCreate {
-    business_name: string;
-    address: string;
-    service_areas: string[];      // Array of pincodes
-    lunch_cutoff_time?: string;   // Format: "HH:MM" (24-hour)
-    dinner_cutoff_time?: string;  // Format: "HH:MM" (24-hour)
-}
-```
-
-**Example**:
-
-```typescript
-const response = await apiClient.post('/vendor/profile', {
-    business_name: "Mom's Kitchen",
-    address: "123 Main Street, Delhi",
-    service_areas: ["110001", "110002", "110003"],
-    lunch_cutoff_time: "09:30",
-    dinner_cutoff_time: "17:00"
-});
-```
-
-**Response (200)**:
-
-```json
-{
-    "id": "vendor-uuid-1",
-    "user_id": "user-uuid-1",
-    "business_name": "Mom's Kitchen",
-    "address": "123 Main Street, Delhi",
-    "service_areas": ["110001", "110002", "110003"],
-    "is_active": true,
-    "lunch_cutoff_time": "09:30",
-    "dinner_cutoff_time": "17:00",
-    "created_at": "2024-01-10T00:00:00+05:30"
-}
-```
-
----
-
-### GET /vendor/orders
-
-**Purpose**: Get orders for the vendor with date filtering.
-
-**Auth Required**: ✅ Yes (Vendor role)
-
-**Query Parameters**:
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| order_date | string | No | Single date (YYYY-MM-DD) |
-| start_date | string | No | Range start (YYYY-MM-DD) |
-| end_date | string | No | Range end (YYYY-MM-DD) |
-
-**Example**:
-
-```typescript
-// Single date
-const response = await apiClient.get('/vendor/orders', {
-    params: { order_date: '2024-01-15' }
-});
-
-// Date range
-const response = await apiClient.get('/vendor/orders', {
-    params: { 
-        start_date: '2024-01-01',
-        end_date: '2024-01-31'
-    }
-});
-```
-
-**Response (200)**:
-
-```json
-[
-    {
-        "id": "order-uuid-1",
-        "customer_id": "customer-uuid-1",
-        "customer_name": "John Doe",
-        "customer_phone": "9876543210",
-        "customer_address": "456 Customer Lane",
-        "status": "pending",
-        "total_amount": 160.00,
-        "order_date": "2024-01-15T08:45:00+05:30",
-        "meal_type": "lunch",
-        "items": [
-            {
-                "id": "order-item-uuid-1",
-                "menu_item_id": "menu-item-uuid-1",
-                "quantity": 1,
-                "price_at_time": 60.00,
-                "item_name": "Dal Tadka"
-            }
-        ]
-    }
-]
-```
-
----
-
-### PATCH /vendor/orders/{order_id}
-
-**Purpose**: Update order status.
-
-**Auth Required**: ✅ Yes (Vendor role)
-
-**Valid Transitions**:
-
-- `pending` → `accepted`, `cancelled_by_vendor`
-- `accepted` → `delivered`, `cancelled_by_vendor`
-
-**Request**:
-
-```typescript
-interface OrderStatusUpdate {
-    status: 'accepted' | 'delivered' | 'cancelled_by_vendor';
-    cancellation_reason?: string;  // Required when cancelling
-}
-```
-
-**Example - Accept**:
-
-```typescript
-const response = await apiClient.patch(`/vendor/orders/${orderId}`, {
-    status: 'accepted'
-});
-```
-
-**Example - Cancel**:
-
-```typescript
-const response = await apiClient.patch(`/vendor/orders/${orderId}`, {
-    status: 'cancelled_by_vendor',
-    cancellation_reason: 'Ingredient shortage'
-});
-```
-
----
-
-### POST /vendor/orders/bulk-update
-
-**Purpose**: Bulk update order statuses.
-
-**Auth Required**: ✅ Yes (Vendor role)
-
-**Request**:
-
-```typescript
-interface BulkOrderUpdate {
-    order_ids: string[];           // Array of UUIDs
-    status: 'accepted' | 'delivered';
-}
-```
-
-**Example**:
-
-```typescript
-const response = await apiClient.post('/vendor/orders/bulk-update', {
-    order_ids: ['order-uuid-1', 'order-uuid-2', 'order-uuid-3'],
-    status: 'accepted'
-});
-```
-
-**Response (200)**:
-
-```json
-{
-    "updated_count": 3,
-    "failed_count": 0,
-    "failed_orders": []
-}
-```
-
----
-
-### POST /vendor/availability
-
-**Purpose**: Set vendor availability for a specific date.
-
-**Auth Required**: ✅ Yes (Vendor role)
-
-**Request**:
-
-```typescript
-interface VendorAvailabilityUpdate {
-    date: string;              // Format: YYYY-MM-DD
-    lunch_available: boolean;
-    dinner_available: boolean;
-}
-```
-
-**Example**:
-
-```typescript
-const response = await apiClient.post('/vendor/availability', {
-    date: '2024-01-20',
-    lunch_available: false,
-    dinner_available: true
-});
-```
-
-**Response (200)**:
-
-```json
-{
-    "message": "Availability updated successfully",
-    "affected_orders": 3,
-    "notifications_sent": 3
-}
-```
-
----
-
-## Notification Endpoints
-
-### GET /notifications/
-
-**Purpose**: Get user's notifications.
-
-**Auth Required**: ✅ Yes
-
-**Query Parameters**:
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| limit | integer | 50 | Max notifications to return |
-| unread_only | boolean | false | Filter to unread only |
-
-**Example**:
-
-```typescript
-const response = await apiClient.get('/notifications/', {
-    params: { limit: 20, unread_only: true }
-});
-```
-
-**Response (200)**:
-
-```json
-[
-    {
-        "id": "notif-uuid-1",
-        "type": "order_accepted",
-        "title": "Order Accepted",
-        "message": "Your lunch order has been accepted by Mom's Kitchen",
-        "data": {
-            "order_id": "order-uuid-1",
-            "vendor_name": "Mom's Kitchen"
-        },
-        "is_read": false,
-        "is_critical": false,
-        "created_at": "2024-01-15T09:00:00+05:30",
-        "read_at": null
-    }
-]
-```
-
----
-
-### GET /notifications/unread-count
-
-**Purpose**: Get unread notification count (lightweight polling endpoint).
-
-**Auth Required**: ✅ Yes
-
-**Example**:
-
-```typescript
-const response = await apiClient.get('/notifications/unread-count');
-```
-
-**Response (200)**:
-
-```json
-{
-    "count": 5
-}
-```
-
----
-
-### PUT /notifications/{notification_id}/read
-
-**Purpose**: Mark a notification as read (and delete it).
-
-**Auth Required**: ✅ Yes
-
-**Example**:
-
-```typescript
-await apiClient.put(`/notifications/${notificationId}/read`);
-```
-
-**Response (200)**: Empty body, status 200.
-
----
-
-### PUT /notifications/mark-all-read
-
-**Purpose**: Mark all notifications as read (delete all).
-
-**Auth Required**: ✅ Yes
-
-**Example**:
-
-```typescript
-await apiClient.put('/notifications/mark-all-read');
-```
-
-**Response (200)**: Empty body, status 200.
-
----
-
-## Push Subscription Endpoints
-
-### GET /push/vapid-public-key
-
-**Purpose**: Get VAPID public key for Web Push subscription.
-
-**Auth Required**: ❌ No
-
-**Example**:
-
-```typescript
-const response = await apiClient.get('/push/vapid-public-key');
-```
-
-**Response (200)**:
-
-```json
-{
-    "public_key": "BNxRLk...base64url-encoded-key"
-}
-```
-
----
-
-### POST /push/subscribe
-
-**Purpose**: Register a push notification subscription.
-
-**Auth Required**: ✅ Yes
-
-**Request**:
-
-```typescript
-interface PushSubscription {
-    endpoint: string;           // Push service URL or "expo:token"
-    keys: {
-        p256dh: string;         // Required for Web Push
-        auth: string;           // Required for Web Push
-    };
-    fcm_token?: string;         // Firebase token for Android
-    device_type?: 'web' | 'android' | 'ios';
-}
-```
-
-**Example - Expo Push**:
-
-```typescript
-const response = await apiClient.post('/push/subscribe', {
-    endpoint: `expo:${expoPushToken}`,
-    keys: { p256dh: '', auth: '' },  // Empty for Expo
-    device_type: 'ios'
-});
-```
-
-**Response (200)**:
-
-```json
-{
-    "message": "Subscription registered successfully"
-}
-```
-
----
-
-## Error Handling
+| Header | Description |
+|--------|-------------|
+| `X-Request-ID` | 8-char UUID for request tracing |
+| `X-Response-Time` | Response duration in ms |
 
 ### Standard Error Response
 
-```typescript
-interface ErrorResponse {
-    error: true;
-    message: string;
-    status_code: number;
-    request_id: string;        // For debugging
-    errors?: ValidationError[];  // For 422 errors
-}
-
-interface ValidationError {
-    field: string;
-    message: string;
-    type: string;
+```json
+{
+  "error": true,
+  "message": "Human-readable error message",
+  "status_code": 400,
+  "request_id": "a1b2c3d4"
 }
 ```
 
-### Common Status Codes
+### Validation Error Response (422)
+
+```json
+{
+  "error": true,
+  "message": "Validation failed",
+  "errors": [
+    {
+      "field": "body.email",
+      "message": "field required",
+      "type": "missing"
+    }
+  ],
+  "request_id": "a1b2c3d4"
+}
+```
+
+---
+
+## 1. User Sync & Profile
+
+### POST `/api/v1/users/sync`
+
+**Purpose**: Sync Clerk-authenticated user to backend database. Must be called after every Clerk login/signup.
+
+**Auth**: Required (Clerk JWT in `Authorization` header)
+
+**Request Body** (`UserSyncRequest`):
+
+```json
+{
+  "email": "user@example.com",
+  "name": "John Doe",
+  "role": "customer",
+  "phone": "+919876543210"
+}
+```
+
+| Field | Type | Required | Notes |
+|-------|------|----------|-------|
+| `email` | string | Yes | Email address |
+| `name` | string | Yes | Display name |
+| `role` | `"customer"` or `"vendor"` | Yes | User role (Literal) |
+| `phone` | string | No | Phone number |
+
+**Response** (`UserSyncResponse`) — `200 OK`:
+
+```json
+{
+  "id": "uuid-string",
+  "clerk_id": "user_xxx",
+  "email": "user@example.com",
+  "name": "John Doe",
+  "phone": "+919876543210",
+  "role": "customer",
+  "is_new_user": true
+}
+```
+
+**Side Effects**:
+
+- For new `customer`: Creates `CustomerProfile` record with `current_address = "Address not set"`
+- For new `vendor`: Creates `Vendor` record with `business_name = name`, `is_active = false`
+- Logs audit event via `audit_user_sync()`
+
+### GET `/api/v1/users/me`
+
+**Auth**: Required
+
+**Response** (`ClerkUserResponse`) — `200 OK`:
+
+```json
+{
+  "id": "uuid-string",
+  "clerk_id": "user_xxx",
+  "email": "user@example.com",
+  "name": "John Doe",
+  "phone": "+919876543210",
+  "role": "customer"
+}
+```
+
+### GET `/api/v1/users/check-exists?email=<email>`
+
+**Auth**: None (public)
+
+**Response** — `200 OK`:
+
+```json
+{
+  "exists": true,
+  "has_password": false,
+  "has_clerk_id": true
+}
+```
+
+---
+
+## 2. Customer Endpoints
+
+### 2.1 Vendor Discovery
+
+#### GET `/api/v1/customer/vendors`
+
+**Auth**: None (public, but cached 5 min)
+
+**Query Params**:
+
+| Param | Type | Required | Notes |
+|-------|------|----------|-------|
+| `area` | string | No | Filter by service area |
+
+**Response** — `200 OK` (Array of `VendorDiscoveryWithAvailability`):
+
+```json
+[
+  {
+    "id": "vendor-uuid",
+    "business_name": "Asha's Kitchen",
+    "address": "123 Street",
+    "service_areas": ["411001", "411002"],
+    "is_active": true,
+    "lunch_cutoff_time": "10:30",
+    "dinner_cutoff_time": "17:00",
+    "availability": {
+      "today": { "lunch": true, "dinner": false },
+      "tomorrow": { "lunch": true, "dinner": true }
+    }
+  }
+]
+```
+
+**Note**: `availability` shows today's and tomorrow's meal availability. No record = available (default). Only explicitly marked unavailable dates have records.
+
+#### POST `/api/v1/customer/set-default`
+
+**Auth**: Required (customer)
+
+**Request**: `{ "vendor_id": "uuid-string" }`
+
+**Response** — `200 OK`: Updated `CustomerProfile`
+
+**Constraint**: Will be rejected if vendor lock is active (see vendor lock status).
+
+#### GET `/api/v1/customer/default-vendor`
+
+**Auth**: Required (customer)
+
+**Response** — `200 OK`: `Vendor` object or `404` if no default set.
+
+#### GET `/api/v1/customer/vendor-lock-status`
+
+**Auth**: Required (customer)
+
+**Response** — `200 OK`:
+
+```json
+{
+  "has_default_vendor": true,
+  "default_vendor_id": "uuid",
+  "monthly_order_count": 15,
+  "is_locked": false,
+  "orders_remaining": 6
+}
+```
+
+**Business Rule**: Customer becomes "locked" to their default vendor after placing 21 non-cancelled orders with them in the current calendar month.
+
+### 2.2 Menu
+
+#### GET `/api/v1/customer/menu/{vendor_id}`
+
+**Auth**: None (public)
+
+**Response** — `200 OK` (Array of `MenuItemResponse`):
+
+```json
+[
+  {
+    "id": "item-uuid",
+    "vendor_id": "vendor-uuid",
+    "item_name": "Paneer Tikka",
+    "price": 150.00,
+    "description": "Spicy cottage cheese",
+    "is_available": true
+  }
+]
+```
+
+**Note**: Only returns items where `is_available = true`.
+
+### 2.3 Orders
+
+#### POST `/api/v1/customer/order`
+
+**Auth**: Required (customer)
+
+**Request** (`OrderCreate`):
+
+```json
+{
+  "vendor_id": "vendor-uuid",
+  "meal_type": "lunch",
+  "items": [
+    { "menu_item_id": "item-uuid", "quantity": 2 }
+  ],
+  "delivery_address": "Room 204, Block A"
+}
+```
+
+**Response** — `200 OK`: Complete `Order` object with items
+
+**Validation Rules** (enforced by backend):
+
+- Vendor `is_active` must be `true`
+- Current time must be before `lunch_cutoff_time` or `dinner_cutoff_time`
+- All `menu_item_id`s must belong to the specified vendor
+- All items must be `is_available = true`
+- If vendor lock active, `vendor_id` must match default vendor
+- Vendor availability for the meal on today's date must be `true`
+
+**Side Effects**:
+
+- Creates `Order` + `OrderItem` records
+- Snapshots `price_at_time` from current menu prices
+- Notifies vendor via `NotificationService.notify_new_order()` (push + in-app)
+
+**Possible Errors**:
+
+- `400`: Cutoff time passed, vendor inactive, item unavailable
+- `404`: Vendor or menu item not found
+
+#### GET `/api/v1/customer/orders`
+
+**Auth**: Required (customer)
+
+**Response** — `200 OK` (Array of `CustomerOrderResponseEnhanced`):
+
+```json
+[
+  {
+    "id": "order-uuid",
+    "vendor_id": "vendor-uuid",
+    "vendor_name": "Asha's Kitchen",
+    "status": "delivered",
+    "total_amount": 300.00,
+    "order_date": "2026-02-22T12:30:00",
+    "meal_type": "lunch",
+    "items": [
+      {
+        "id": "item-uuid",
+        "menu_item_id": "menu-item-uuid",
+        "quantity": 2,
+        "price_at_time": 150.00,
+        "item_name": "Paneer Tikka"
+      }
+    ],
+    "cancellation_reason": null,
+    "cancelled_at": null
+  }
+]
+```
+
+**Note**: `order_date` is in IST (naive datetime, no timezone info). Sorted by `order_date DESC`.
+
+#### POST `/api/v1/customer/orders/{order_id}/cancel`
+
+**Auth**: Required (customer, must own the order)
+
+**Validation**:
+
+- Order status must be `pending`
+- Current time must be before cutoff for the order's meal type
+- Order must belong to the authenticated customer
+
+**Response** — `200 OK`: Updated `Order` with `status = "cancelled_by_customer"`
+
+**Side Effects**: Notifies vendor via `notify_order_cancelled_by_customer()`
+
+### 2.4 Profile
+
+#### POST `/api/v1/customer/profile`
+
+**Auth**: Required (customer)
+
+**Request**: `{ "current_address": "Room 204, Block A, XYZ College" }`
+
+**Response** — `200 OK`: Updated `CustomerProfile`
+
+### 2.5 Billing
+
+#### GET `/api/v1/customer/billing`
+
+**Auth**: Required (customer)
+
+**Response** — `200 OK`:
+
+```json
+{
+  "total_due": 4500.00,
+  "order_count": 30,
+  "vendor_groups": [
+    {
+      "vendor_id": "uuid",
+      "vendor_name": "Asha's Kitchen",
+      "total_amount": 4500.00,
+      "orders": [ /* array of orders */ ]
+    }
+  ]
+}
+```
+
+---
+
+## 3. Vendor Endpoints
+
+### 3.1 Profile
+
+#### GET `/api/v1/vendor/profile`
+
+**Auth**: Required (vendor)
+
+**Response** — `200 OK`: `VendorProfileResponse` object
+
+#### POST `/api/v1/vendor/profile`
+
+**Auth**: Required (vendor)
+
+**Request** (`VendorProfileCreate`):
+
+```json
+{
+  "business_name": "Asha's Kitchen",
+  "address": "123 Main St",
+  "service_areas": ["411001", "411002"],
+  "lunch_cutoff_time": "10:30",
+  "dinner_cutoff_time": "17:00"
+}
+```
+
+**Note**: `service_areas` is an array of pincode strings. `lunch_cutoff_time`/`dinner_cutoff_time` are in `HH:MM` format (IST, 24-hour).
+
+### 3.2 Menu Management
+
+#### GET `/api/v1/vendor/menu`
+
+**Auth**: Required (vendor)
+
+**Response**: Array of all `MenuItemResponse` (including unavailable items)
+
+#### POST `/api/v1/vendor/menu`
+
+**Auth**: Required (vendor)
+
+**Request** (`MenuItemCreate`):
+
+```json
+{
+  "item_name": "Paneer Tikka",
+  "price": 150.00,
+  "description": "Spicy cottage cheese",
+  "is_available": true
+}
+```
+
+#### PATCH `/api/v1/vendor/menu/{item_id}`
+
+**Auth**: Required (vendor, must own item)
+
+**Request** (`MenuItemUpdate` — all fields optional):
+
+```json
+{
+  "item_name": "Paneer Tikka Masala",
+  "price": 175.00,
+  "is_available": false
+}
+```
+
+### 3.3 Order Management
+
+#### GET `/api/v1/vendor/orders`
+
+**Auth**: Required (vendor)
+
+**Query Params**:
+
+| Param | Type | Required | Notes |
+|-------|------|----------|-------|
+| `order_date` | `YYYY-MM-DD` | No | Single date filter |
+| `start_date` | `YYYY-MM-DD` | No | Range start |
+| `end_date` | `YYYY-MM-DD` | No | Range end |
+
+**Response**: Array of `OrderResponse` with `customer_name` and `customer_address` populated
+
+#### PATCH `/api/v1/vendor/orders/{order_id}`
+
+**Auth**: Required (vendor, must own order)
+
+**Request** (`OrderStatusUpdate`):
+
+```json
+{
+  "status": "accepted",
+  "cancellation_reason": null
+}
+```
+
+**Valid Transitions** (defined in `vendor/dependencies.py`):
+
+| From | Allowed To |
+|------|-----------|
+| `pending` | `accepted`, `cancelled_by_vendor` |
+| `accepted` | `delivered`, `cancelled_by_vendor` |
+
+**Note**: `cancellation_reason` is **required** when `status = "cancelled_by_vendor"`.
+
+**Side Effects**: Sends push notification to customer for each status change.
+
+#### POST `/api/v1/vendor/orders/bulk-update`
+
+**Auth**: Required (vendor)
+
+**Request**:
+
+```json
+{
+  "order_ids": ["uuid-1", "uuid-2", "uuid-3"],
+  "status": "accepted"
+}
+```
+
+**Response**:
+
+```json
+{
+  "updated_count": 2,
+  "failed_count": 1,
+  "failed_orders": [
+    { "order_id": "uuid-3", "reason": "Invalid status transition" }
+  ]
+}
+```
+
+### 3.4 Customer Directory
+
+#### GET `/api/v1/vendor/customers`
+
+**Auth**: Required (vendor)
+
+**Response** (Array of `VendorCustomerResponse`): Returns customers who have this vendor set as their **default vendor**, with billing summaries based on delivered orders only.
+
+```json
+[
+  {
+    "customer_id": "uuid",
+    "customer_name": "John Doe",
+    "customer_address": "Room 204, Block A",
+    "total_billing": 5000.00,
+    "order_count": 35
+  }
+]
+```
+
+#### GET `/api/v1/vendor/customers/directory`
+
+**Auth**: Required (vendor)
+
+**Response** (Array of `VendorCustomerDirectoryItem`): Returns ALL customers who have **ever** ordered from this vendor (regardless of default vendor status). Excludes cancelled orders from billing calculations.
+
+```json
+[
+  {
+    "customer_id": "uuid",
+    "customer_name": "John Doe",
+    "customer_phone": "+919876543210",
+    "total_billing": 5000.00,
+    "order_count": 35,
+    "last_order_date": "2026-02-20T12:30:00",
+    "is_subscriber": true
+  }
+]
+```
+
+#### GET `/api/v1/vendor/customers/{customer_id}/orders`
+
+**Auth**: Required (vendor)
+
+**Response**: Array of `OrderResponse` for that specific customer
+
+### 3.5 Analytics
+
+#### GET `/api/v1/vendor/stats`
+
+**Auth**: Required (vendor)
+
+**Query Params**: Optional `start_date`, `end_date` (YYYY-MM-DD)
+
+**Response** (`VendorDashboardStats`):
+
+```json
+{
+  "kpi": {
+    "total_revenue": 45000.00,
+    "total_orders": 300,
+    "avg_order_value": 150.00,
+    "cancellation_rate": 2.5,
+    "revenue_growth": 12.5,
+    "orders_growth": 8.3
+  },
+  "revenue_trend": [
+    { "name": "2026-02-15", "value": 3000.00 }
+  ],
+  "order_status_distribution": [
+    { "name": "delivered", "value": 280 }
+  ],
+  "meal_type_distribution": [
+    { "name": "lunch", "value": 180 },
+    { "name": "dinner", "value": 120 }
+  ]
+}
+```
+
+#### GET `/api/v1/vendor/analytics/customers`
+
+**Auth**: Required (vendor)
+
+**Response** (Array of `CustomerInsight`):
+
+```json
+[
+  {
+    "customer_id": "uuid",
+    "name": "John Doe",
+    "phone": "+919876543210",
+    "total_orders": 35,
+    "total_spend": 5250.00,
+    "last_order_date": "2026-02-20T12:30:00",
+    "days_since_last_order": 2,
+    "loyalty_tier": "gold",
+    "status": "active"
+  }
+]
+```
+
+#### GET `/api/v1/vendor/analytics/menu`
+
+**Auth**: Required (vendor)
+
+**Response** (Array of `MenuMatrixItem`):
+
+```json
+[
+  {
+    "id": "uuid",
+    "name": "Paneer Tikka",
+    "price": 150.00,
+    "quantity_sold": 250,
+    "total_revenue": 37500.00,
+    "quadrant": "star"
+  }
+]
+```
+
+### 3.6 Availability
+
+#### GET `/api/v1/vendor/availability`
+
+**Auth**: Required (vendor)
+
+**Query Params**: Optional `start_date`, `end_date`
+
+**Response** (Array of `VendorAvailabilityResponse`):
+
+```json
+[
+  {
+    "id": "uuid",
+    "vendor_id": "uuid",
+    "date": "2026-02-22",
+    "lunch_available": true,
+    "dinner_available": false,
+    "created_at": "2026-02-21T10:00:00",
+    "updated_at": "2026-02-21T10:00:00"
+  }
+]
+```
+
+**IMPORTANT**: No record for a date = both meals available. Records only exist for explicitly modified dates.
+
+#### POST `/api/v1/vendor/availability`
+
+**Auth**: Required (vendor)
+
+**Request** (`VendorAvailabilityCreate`):
+
+```json
+{
+  "date": "2026-02-23",
+  "lunch_available": true,
+  "dinner_available": false
+}
+```
+
+**Response** (`AvailabilityChangeResponse`):
+
+```json
+{
+  "availability": { /* VendorAvailabilityResponse */ },
+  "affected_order_count": 3,
+  "affected_order_ids": ["uuid-1", "uuid-2", "uuid-3"],
+  "notifications_sent": 3
+}
+```
+
+**Side Effects**: If marking a meal unavailable, all pending orders for that meal on that date are cancelled with `status = "cancelled_by_vendor"`, `cancellation_reason = "Vendor marked as unavailable"`. Customers are notified.
+
+#### DELETE `/api/v1/vendor/availability/{date}`
+
+**Auth**: Required (vendor)
+
+**Resets** the date back to fully available (deletes the availability record).
+
+### 3.7 Billing
+
+#### GET `/api/v1/vendor/billing`
+
+**Auth**: Required (vendor)
+
+**Response**: `{ "total_revenue": 45000.00, "order_count": 300 }`
+
+---
+
+## 4. Notification Endpoints
+
+### GET `/api/v1/notifications/`
+
+**Auth**: Required
+
+**Query Params**:
+
+| Param | Type | Default |
+|-------|------|---------|
+| `limit` | int | 50 |
+| `unread_only` | bool | false |
+
+**Response** (Array of `NotificationResponse`):
+
+```json
+[
+  {
+    "id": "uuid",
+    "type": "order_accepted",
+    "title": "Order Accepted",
+    "message": "Your lunch order has been accepted by Asha's Kitchen",
+    "data": { "order_id": "uuid", "vendor_name": "Asha's Kitchen" },
+    "is_read": false,
+    "is_critical": false,
+    "created_at": "2026-02-22T12:30:00",
+    "read_at": null
+  }
+]
+```
+
+### GET `/api/v1/notifications/unread-count`
+
+**Auth**: Required
+
+**Response**: `{ "count": 5 }`
+
+### PUT `/api/v1/notifications/{notification_id}/read`
+
+**Auth**: Required
+
+**⚠️ CRITICAL BEHAVIOR**: Despite the name, this endpoint actually **DELETES** the notification from the database. It does NOT mark it as `is_read = true`. This is an intentional backend design decision — "reading" a notification removes it.
+
+**Response**: `{ "message": "Notification deleted" }`
+
+### PUT `/api/v1/notifications/mark-all-read`
+
+**Auth**: Required
+
+**⚠️ CRITICAL BEHAVIOR**: This endpoint **DELETES ALL** notifications for the user. After calling this, `GET /notifications/` will return an empty array.
+
+**Response**: `{ "message": "All notifications deleted" }`
+
+### GET `/api/v1/notifications/preferences`
+
+**Auth**: Required
+
+**Response**: `NotificationPreferencesResponse`
+
+### PUT `/api/v1/notifications/preferences`
+
+**Auth**: Required
+
+**Request** (`NotificationPreferencesUpdate`):
+
+```json
+{
+  "push_enabled": true,
+  "in_app_enabled": true,
+  "preferences": {
+    "order_accepted": { "push": true, "in_app": true },
+    "system_announcement": { "push": false, "in_app": true }
+  }
+}
+```
+
+**CRITICAL**: Preferences for `CRITICAL_NOTIFICATION_TYPES` are ignored by the backend — these always send:
+
+- `order_cancelled_by_vendor`
+- `new_order`
+- `vendor_unavailable_lunch`
+- `vendor_unavailable_dinner`
+- `vendor_unavailable_full_day`
+
+---
+
+## 5. Push Subscription Endpoints
+
+### POST `/api/v1/push/subscribe`
+
+**Auth**: Required
+
+**Request** (`PushSubscriptionCreate`):
+
+```json
+{
+  "endpoint": "expo:ExponentPushToken[xxxxxx]",
+  "keys": { "p256dh": "", "auth": "" },
+  "fcm_token": "optional-fcm-token",
+  "device_type": "ios"
+}
+```
+
+**Note for Mobile**: Use `expo:<expo_push_token>` as the `endpoint`. Keys `p256dh`/`auth` can be empty strings for Expo push (they are for Web Push VAPID).
+
+**Behavior**: Upserts — if `(user_id, endpoint)` already exists, updates keys and `last_used_at`.
+
+### GET `/api/v1/push/subscriptions`
+
+**Auth**: Required
+
+**Response** (Array of `PushSubscriptionResponse`):
+
+```json
+[
+  {
+    "id": "uuid",
+    "endpoint": "expo:ExponentPushToken[xxx]",
+    "created_at": "2026-02-01T10:00:00",
+    "last_used_at": "2026-02-22T12:00:00"
+  }
+]
+```
+
+### DELETE `/api/v1/push/unsubscribe`
+
+**Auth**: Required — Removes ALL push subscriptions for the user.
+
+### DELETE `/api/v1/push/unsubscribe/{endpoint}`
+
+**Auth**: Required — Removes a specific subscription by endpoint.
+
+### PATCH `/api/v1/push/update-fcm-token`
+
+**Auth**: Required
+
+**Request**: `{ "endpoint": "...", "fcm_token": "new-fcm-token" }`
+
+### GET `/api/v1/push/vapid-public-key`
+
+**Auth**: None (public)
+
+**Response**: `{ "public_key": "BLxxx..." }`
+
+**Note**: This is for Web Push only. Mobile apps using Expo push don't need the VAPID key.
+
+---
+
+## 6. Health & Debug
+
+### GET `/health`
+
+**Auth**: None — **Note**: This endpoint is at the root, NOT under `/api/v1`.
+
+**Response**: `{ "status": "healthy", "timestamp": "2026-02-22T15:30:00.000000" }`
+
+### GET `/`
+
+**Auth**: None — Root endpoint.
+
+**Response**: `{ "message": "Welcome to Tiffin Management System API", "version": "1.0.0", "docs": "/docs" }`
+
+## 6.1 Realtime Endpoints (SSE — Web Only)
+
+> **IMPORTANT**: These SSE endpoints exist but are **NOT recommended for mobile**. Mobile should use push notifications + polling instead. Documented here for completeness.
+
+### GET `/api/v1/realtime/stream?token=<jwt>`
+
+**Auth**: Via query param `token` (JWT)
+
+**Response**: SSE stream of notification events. Not suitable for mobile backgrounds.
+
+### GET `/api/v1/realtime/status`
+
+**Auth**: Required
+
+**Response**: Current SSE connection status and active connection count.
+
+### POST `/api/v1/realtime/test-notification`
+
+**Auth**: Required — Sends a test notification to the authenticated user.
+
+## 6.2 Vendor Notification Stats
+
+### GET `/api/v1/vendor/availability/notification-stats`
+
+**Auth**: Required (vendor)
+
+**Response**: Notification delivery statistics for the vendor's customers.
+
+---
+
+## 7. Notification Types Reference
+
+| Type | Recipient | Critical | Triggered By |
+|------|-----------|----------|-------------|
+| `new_order` | Vendor | ✅ | Customer places order |
+| `order_accepted` | Customer | ❌ | Vendor accepts order |
+| `order_delivered` | Customer | ❌ | Vendor marks delivered |
+| `order_cancelled_by_vendor` | Customer | ✅ | Vendor cancels order |
+| `order_cancelled_by_customer` | Vendor | ❌ | Customer cancels order |
+| `vendor_unavailable_lunch` | Customer | ✅ | Vendor marks lunch unavailable |
+| `vendor_unavailable_dinner` | Customer | ✅ | Vendor marks dinner unavailable |
+| `vendor_unavailable_full_day` | Customer | ✅ | Vendor marks full day unavailable |
+| `system_announcement` | Both | ❌ | Admin/system announcement |
+| `welcome` | Both | ❌ | New user registration |
+| `order_update` | Both | ❌ | Generic order status change |
+| `system` | Both | ❌ | System-level notification |
+
+---
+
+## 8. Error Codes Reference
 
 | Code | Meaning | Common Causes |
-|------|---------|---------------|
-| 200 | Success | Operation completed |
-| 400 | Bad Request | Validation failed, business rule violated |
-| 401 | Unauthorized | Missing/invalid token |
-| 403 | Forbidden | Wrong role, not authorized for resource |
-| 404 | Not Found | Resource doesn't exist |
-| 422 | Validation Error | Request body validation failed |
-| 500 | Server Error | Unexpected backend error |
-
-### Recommended Error Handling (Mobile)
-
-```typescript
-try {
-    const response = await apiClient.post('/customer/order', orderData);
-    return response.data;
-} catch (error) {
-    if (axios.isAxiosError(error)) {
-        const status = error.response?.status;
-        const message = error.response?.data?.message || 'Something went wrong';
-        
-        switch (status) {
-            case 400:
-                // Show user-friendly message
-                Alert.alert('Order Failed', message);
-                break;
-            case 401:
-                // Trigger re-authentication
-                await signOut();
-                break;
-            case 404:
-                Alert.alert('Not Found', message);
-                break;
-            default:
-                Alert.alert('Error', 'Please try again later');
-        }
-    }
-    throw error;
-}
-```
+|------|---------|--------------|
+| `400` | Bad Request | Cutoff passed, vendor inactive, invalid data |
+| `401` | Unauthorized | Token expired, missing, or invalid |
+| `403` | Forbidden | Wrong role (customer accessing vendor endpoint) |
+| `404` | Not Found | Resource doesn't exist or doesn't belong to user |
+| `409` | Conflict | Duplicate resource |
+| `422` | Validation Error | Missing/invalid fields (see `errors` array) |
+| `429` | Too Many Requests | Rate limit: anonymous=30/min, auth=100/min |
+| `500` | Server Error | Internal error (check `request_id` for debugging) |
+| `503` | Service Unavailable | Auth service down, DB connection failure |
 
 ---
 
-## Type Definitions Reference
+## 9. Rate Limiting
 
-See `/frontend/lib/types.ts` for complete TypeScript type definitions. Key types to reuse in mobile:
+| Tier | Limit | Window |
+|------|-------|--------|
+| Anonymous | 30 requests | 1 minute |
+| Authenticated | 100 requests | 1 minute |
+| Premium | 500 requests | 1 minute |
 
-```typescript
-// Core types for mobile
-export type OrderStatus = 
-    | 'pending' 
-    | 'accepted' 
-    | 'delivered' 
-    | 'cancelled_by_customer' 
-    | 'cancelled_by_vendor';
+**Headers returned when rate-limited**:
 
-export type MealType = 'lunch' | 'dinner';
+- `429 Too Many Requests`
+- Body: `{ "detail": "Rate limit exceeded. Try again in X seconds." }`
 
-export type NotificationType =
-    | 'order_accepted'
-    | 'order_delivered'
-    | 'order_cancelled_by_vendor'
-    | 'new_order'
-    | 'order_cancelled_by_customer'
-    | 'vendor_unavailable_lunch'
-    | 'vendor_unavailable_dinner'
-    | 'vendor_unavailable_full_day'
-    | 'system_announcement'
-    | 'welcome'
-    | 'order_update'
-    | 'system';
-
-export const CRITICAL_NOTIFICATION_TYPES: NotificationType[] = [
-    'order_cancelled_by_vendor',
-    'new_order',
-    'vendor_unavailable_lunch',
-    'vendor_unavailable_dinner',
-    'vendor_unavailable_full_day',
-];
-```
+**Implementation**: Redis-based sliding window (`backend/src/shared/utils/rate_limiter.py`). Fails open (allows request) if Redis is unavailable.
 
 ---
 
-*Last Updated: January 10, 2026*
+*This API reference is verified against the live backend codebase at `backend/src/` as of February 2026. All endpoints, request/response schemas, and business rules are derived from actual source code analysis.*
