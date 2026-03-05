@@ -89,12 +89,24 @@ class NotificationService:
         except Exception as e:
             logger.warning(f"[Notification] Failed to broadcast real-time: {e}")
         
-        # Queue push notification if enabled
+        # Send push notification if enabled
+        # CRITICAL: We must collect subscriptions and prepare push data NOW,
+        # while the DB session is still alive. FastAPI's BackgroundTasks run
+        # AFTER the response is sent and AFTER get_db() closes the session.
+        # If we defer DB access to a background task, it silently fails
+        # because self.db is already closed.
         if is_critical or await self._check_push_preference(user_id, notification_type):
-            if background_tasks:
-                background_tasks.add_task(self._queue_push_notification, user_id, notification)
-            else:
-                await self._queue_push_notification(user_id, notification)
+            try:
+                # Collect all subscriptions while DB is alive
+                push_tasks = await self._prepare_push_tasks(user_id, notification)
+                
+                if push_tasks:
+                    # Fire-and-forget: send pushes without blocking the response
+                    # These tasks only use pywebpush (no DB needed)
+                    asyncio.create_task(self._execute_push_tasks(push_tasks))
+                    logger.info(f"[Push] Queued {len(push_tasks)} push notification(s) for user {user_id}")
+            except Exception as e:
+                logger.warning(f"[Notification] Failed to prepare push tasks: {e}")
         
         return notification
     
@@ -239,11 +251,201 @@ class NotificationService:
         
         return True
     
+    async def _prepare_push_tasks(
+        self,
+        user_id: str,
+        notification: Notification
+    ) -> List[Dict[str, Any]]:
+        """
+        Collect push subscriptions and build push payloads while DB session is alive.
+        Returns a list of ready-to-send push tasks that don't need DB access.
+        
+        This MUST be called within the request lifecycle (while self.db is open).
+        """
+        result = await self.db.execute(
+            select(PushSubscription).where(
+                PushSubscription.user_id == user_id
+            )
+        )
+        subscriptions = result.scalars().all()
+        
+        if not subscriptions:
+            logger.debug(f"[Push] No subscriptions found for user {user_id}")
+            return []
+        
+        logger.info(f"[Push] Found {len(subscriptions)} subscription(s) for user {user_id}")
+        
+        # Separate Expo (mobile) and Web Push (browser) subscriptions
+        from src.modules.notifications.services.expo_push import is_expo_token
+        
+        tasks = []
+        
+        # Build URL for notification
+        url = '/'
+        if notification.data:
+            if 'url' in notification.data:
+                url = notification.data['url']
+            elif 'order_id' in notification.data:
+                if notification.type == 'new_order':
+                    url = '/vendor?tab=orders'
+                elif notification.type in ['order_accepted', 'order_delivered', 'order_cancelled_by_vendor']:
+                    url = '/customer/orders'
+                elif notification.type == 'order_cancelled_by_customer':
+                    url = '/vendor?tab=orders'
+        
+        image_url = None
+        badge_url = '/icons/badge-72x72.png'
+        if notification.data:
+            image_url = notification.data.get('image_url')
+        
+        actions = self._get_notification_actions(notification.type, notification.data)
+        
+        push_data = {
+            'title': notification.title or 'The LSC',
+            'body': notification.message,
+            'message': notification.message,
+            'type': notification.type,
+            'notification_id': str(notification.id),
+            'is_critical': notification.is_critical,
+            'tag': notification.type,
+            'url': url,
+            'data': notification.data,
+            'image': image_url,
+            'badge': badge_url,
+            'icon': '/icons/icon-192x192.png',
+            'actions': actions,
+            'vibrate': [200, 100, 200, 100, 200] if notification.is_critical else [200, 100, 200],
+            'requireInteraction': notification.is_critical,
+            'timestamp': get_ist_now().isoformat(),
+        }
+        
+        for sub in subscriptions:
+            if is_expo_token(sub.endpoint):
+                # Expo (mobile) task
+                from src.modules.notifications.services.expo_push import extract_expo_token
+                tasks.append({
+                    'type': 'expo',
+                    'token': extract_expo_token(sub.endpoint),
+                    'title': notification.title or 'The LSC',
+                    'body': notification.message,
+                    'data': {
+                        'type': notification.type,
+                        'notification_id': str(notification.id),
+                        **(
+                            {'order_id': notification.data['order_id'], 'action': 'view_order'}
+                            if notification.data and 'order_id' in notification.data
+                            else {'action': 'view_notifications'}
+                        ),
+                    },
+                    'is_critical': notification.is_critical,
+                })
+            elif VAPID_PRIVATE_KEY and VAPID_PUBLIC_KEY:
+                # Web Push (VAPID) task — extract data NOW while DB is alive
+                tasks.append({
+                    'type': 'web',
+                    'subscription_info': {
+                        'endpoint': sub.endpoint,
+                        'keys': {
+                            'p256dh': sub.p256dh_key,
+                            'auth': sub.auth_key,
+                        }
+                    },
+                    'push_data': push_data,
+                    'user_id': str(sub.user_id),
+                })
+        
+        return tasks
+    
+    async def _execute_push_tasks(self, tasks: List[Dict[str, Any]]) -> None:
+        """
+        Execute push notification tasks without needing DB access.
+        This can safely run after the request is complete.
+        """
+        for task in tasks:
+            try:
+                if task['type'] == 'web':
+                    await self._send_web_push_standalone(
+                        task['subscription_info'],
+                        task['push_data'],
+                        task['user_id'],
+                    )
+                elif task['type'] == 'expo':
+                    from src.modules.notifications.services.expo_push import send_expo_push
+                    result = await send_expo_push(
+                        token=task['token'],
+                        title=task['title'],
+                        body=task['body'],
+                        data=task['data'],
+                        is_critical=task.get('is_critical', False),
+                    )
+                    if result.get('success'):
+                        logger.info(f"[Expo Push] ✅ Sent successfully")
+                    else:
+                        logger.warning(f"[Expo Push] ❌ Failed: {result.get('error', 'unknown')}")
+            except Exception as e:
+                logger.error(f"[Push] Task execution failed: {e}")
+    
+    async def _send_web_push_standalone(
+        self,
+        subscription_info: Dict[str, Any],
+        push_data: Dict[str, Any],
+        user_id: str,
+        retry_count: int = 0,
+        max_retries: int = 3
+    ) -> bool:
+        """
+        Send a Web Push (VAPID) notification without needing DB access.
+        All subscription data is passed in directly.
+        """
+        try:
+            from pywebpush import webpush, WebPushException
+            
+            loop = asyncio.get_event_loop()
+            response = await loop.run_in_executor(
+                None,
+                lambda: webpush(
+                    subscription_info=subscription_info,
+                    data=json.dumps(push_data),
+                    vapid_private_key=VAPID_PRIVATE_KEY,
+                    vapid_claims={'sub': VAPID_CLAIMS_EMAIL}
+                )
+            )
+            
+            logger.info(f"[Web Push] ✅ Sent successfully to user {user_id} (HTTP {response.status_code})")
+            return True
+            
+        except ImportError:
+            logger.error("[Web Push] ❌ pywebpush not installed!")
+            return False
+        except Exception as e:
+            error_str = str(e)
+            logger.warning(f"[Web Push] ❌ Failed (attempt {retry_count + 1}): {error_str[:200]}")
+            
+            if '410' in error_str or '404' in error_str:
+                logger.warning(f"[Web Push] Subscription expired for user {user_id}")
+                return False
+            
+            if retry_count < max_retries:
+                delay = (2 ** retry_count) + 0.5
+                await asyncio.sleep(delay)
+                return await self._send_web_push_standalone(
+                    subscription_info, push_data, user_id,
+                    retry_count + 1, max_retries
+                )
+            
+            return False
+    
     async def _queue_push_notification(
         self, 
         user_id: str, 
         notification: Notification
     ) -> None:
+        """DEPRECATED: Use _prepare_push_tasks + _execute_push_tasks instead.
+        
+        This method required DB access and would silently fail when called
+        from a BackgroundTask because FastAPI closes the DB session before
+        background tasks run.
+        """
         result = await self.db.execute(
             select(PushSubscription).where(
                 PushSubscription.user_id == user_id
