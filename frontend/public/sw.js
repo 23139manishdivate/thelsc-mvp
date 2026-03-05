@@ -160,7 +160,7 @@ self.addEventListener('push', (event) => {
     try {
       data = event.data.json();
       console.log('[SW] Push data parsed:', JSON.stringify(data));
-    } catch (e) {
+    } catch {
       // If JSON parsing fails, try to get text
       const textData = event.data.text();
       console.log('[SW] Push data (text fallback):', textData);
@@ -273,27 +273,14 @@ self.addEventListener('push', (event) => {
         if ('setAppBadge' in navigator) {
           updateAppBadge();
         }
-      } catch (badgeError) {
+      } catch {
         // Non-fatal
       }
     })()
   );
 });
 
-// Get human-readable label for notification type grouping
-function getNotificationTypeLabel(type) {
-  switch (type) {
-    case 'new_order':
-      return 'order';
-    case 'order_accepted':
-    case 'order_delivered':
-    case 'order_cancelled_by_vendor':
-    case 'order_cancelled_by_customer':
-      return 'order update';
-    default:
-      return '';
-  }
-}
+
 
 // Get action buttons based on notification type
 // Uses backend-provided actions if available, otherwise falls back to defaults
