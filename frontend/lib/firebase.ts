@@ -90,27 +90,23 @@ export async function getFirebaseMessaging(): Promise<Messaging | null> {
 /**
  * Get FCM token for push notifications
  * 
- * NOTE: FCM tokens are OPTIONAL for web push notifications.
- * We primarily use VAPID for web push which works great.
- * FCM tokens are mainly useful for:
- * - Native Android apps
- * - Better delivery on Android PWAs
- * 
- * If FCM fails for any reason, we silently return null and
- * continue with VAPID-only push notifications.
+ * FCM tokens enable Firebase Cloud Messaging delivery which provides
+ * more reliable push notification delivery on Android and when the
+ * PWA is installed. The token is used alongside VAPID push for
+ * hybrid delivery.
  * 
  * @param vapidKey - VAPID public key for web push
+ * @param swRegistration - Optional ServiceWorkerRegistration to use for FCM.
+ *   If provided, Firebase will use this SW instead of looking for firebase-messaging-sw.js.
+ *   This is CRITICAL because we use a single sw.js for all SW functionality.
  * @returns FCM token or null if failed/unavailable
  */
-export async function getFCMToken(vapidKey: string): Promise<string | null> {
+export async function getFCMToken(
+    vapidKey: string,
+    swRegistration?: ServiceWorkerRegistration
+): Promise<string | null> {
     // FCM is optional - silently return null on any issue
     try {
-        // Skip FCM in development if not fully configured
-        if (process.env.NODE_ENV === 'development') {
-            console.debug('[Firebase] FCM skipped in development - using VAPID only');
-            return null;
-        }
-
         const messaging = await getFirebaseMessaging();
         if (!messaging) {
             return null;
@@ -121,8 +117,20 @@ export async function getFCMToken(vapidKey: string): Promise<string | null> {
             return null;
         }
 
+        // Build token options
+        // Passing serviceWorkerRegistration tells Firebase to use our sw.js
+        // instead of looking for a separate firebase-messaging-sw.js
+        const tokenOptions: {
+            vapidKey: string;
+            serviceWorkerRegistration?: ServiceWorkerRegistration;
+        } = { vapidKey };
+
+        if (swRegistration) {
+            tokenOptions.serviceWorkerRegistration = swRegistration;
+        }
+
         // Try to get token with a timeout
-        const tokenPromise = getToken(messaging, { vapidKey });
+        const tokenPromise = getToken(messaging, tokenOptions);
         const timeoutPromise = new Promise<null>((resolve) =>
             setTimeout(() => resolve(null), 5000)
         );

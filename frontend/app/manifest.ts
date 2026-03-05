@@ -16,6 +16,11 @@ export default function manifest(): MetadataRoute.Manifest {
     dir: 'ltr',
     categories: ['food', 'lifestyle', 'shopping'],
     prefer_related_applications: false,
+    // Required for Chrome Push API to work correctly with GCM/FCM
+    // This is a FIXED universal value for all FCM web projects — NOT your project's sender ID
+    // See: https://firebase.google.com/docs/cloud-messaging/js/client
+    // @ts-expect-error - gcm_sender_id is valid per Web Push spec but not in Next.js types
+    gcm_sender_id: '103953800507',
     icons: [
       {
         src: '/icons/icon-192.png',
@@ -60,4 +65,3 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
   };
 }
-

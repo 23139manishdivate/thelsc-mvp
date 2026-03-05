@@ -192,13 +192,7 @@ export async function sendSubscriptionToBackend(
  * Updates the subscription separately if successful
  */
 async function tryGetFCMTokenInBackground(endpoint: string): Promise<void> {
-  // FCM is optional and only for production - skip in development
-  if (process.env.NODE_ENV === 'development') {
-    console.debug('[Push] FCM skipped in development - VAPID is active');
-    return;
-  }
-
-  // Don't block - just try in the background
+  // Don't block — just try in the background after a short delay
   setTimeout(async () => {
     try {
       const { getFCMToken, isFirebaseConfigured } = await import('./firebase');
@@ -212,7 +206,10 @@ async function tryGetFCMTokenInBackground(endpoint: string): Promise<void> {
         return;
       }
 
-      const fcmToken = await getFCMToken(vapidKey);
+      // Get SW registration to pass to Firebase
+      // This tells Firebase to use our sw.js instead of looking for firebase-messaging-sw.js
+      const swRegistration = await navigator.serviceWorker.ready;
+      const fcmToken = await getFCMToken(vapidKey, swRegistration);
       if (fcmToken) {
         console.debug('[Push] FCM token obtained in background');
 
