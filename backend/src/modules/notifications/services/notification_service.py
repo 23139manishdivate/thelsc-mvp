@@ -244,9 +244,6 @@ class NotificationService:
         user_id: str, 
         notification: Notification
     ) -> None:
-        if not VAPID_PRIVATE_KEY or not VAPID_PUBLIC_KEY:
-            return
-        
         result = await self.db.execute(
             select(PushSubscription).where(
                 PushSubscription.user_id == user_id
@@ -257,49 +254,161 @@ class NotificationService:
         if not subscriptions:
             return
         
-        # logger.info(f"[Push] Sending push to {len(subscriptions)} subscription(s) for user {user_id}, type: {notification.type}")
+        # Separate Expo (mobile) and Web Push (browser) subscriptions
+        from src.modules.notifications.services.expo_push import is_expo_token
         
-        url = '/'
-        if notification.data:
-            if 'url' in notification.data:
-                url = notification.data['url']
-            elif 'order_id' in notification.data:
-                order_id = notification.data['order_id']
-                if notification.type == 'new_order':
-                    url = f'/vendor?tab=orders'
-                elif notification.type in ['order_accepted', 'order_delivered', 'order_cancelled_by_vendor']:
-                    url = '/customer/orders'
-                elif notification.type == 'order_cancelled_by_customer':
-                    url = f'/vendor?tab=orders'
+        expo_subscriptions = []
+        web_subscriptions = []
+        for sub in subscriptions:
+            if is_expo_token(sub.endpoint):
+                expo_subscriptions.append(sub)
+            else:
+                web_subscriptions.append(sub)
         
-        image_url = None
-        badge_url = '/icons/badge-72x72.png'
-        if notification.data:
-            image_url = notification.data.get('image_url')
+        # --- Send to Expo (mobile) subscriptions ---
+        if expo_subscriptions:
+            await self._send_expo_push_to_subscriptions(
+                expo_subscriptions, notification
+            )
         
-        actions = self._get_notification_actions(notification.type, notification.data)
+        # --- Send to Web Push (VAPID) subscriptions ---
+        if web_subscriptions and VAPID_PRIVATE_KEY and VAPID_PUBLIC_KEY:
+            url = '/'
+            if notification.data:
+                if 'url' in notification.data:
+                    url = notification.data['url']
+                elif 'order_id' in notification.data:
+                    order_id = notification.data['order_id']
+                    if notification.type == 'new_order':
+                        url = f'/vendor?tab=orders'
+                    elif notification.type in ['order_accepted', 'order_delivered', 'order_cancelled_by_vendor']:
+                        url = '/customer/orders'
+                    elif notification.type == 'order_cancelled_by_customer':
+                        url = f'/vendor?tab=orders'
+            
+            image_url = None
+            badge_url = '/icons/badge-72x72.png'
+            if notification.data:
+                image_url = notification.data.get('image_url')
+            
+            actions = self._get_notification_actions(notification.type, notification.data)
+            
+            push_data = {
+                'title': notification.title or 'The LSC',
+                'body': notification.message,
+                'message': notification.message,
+                'type': notification.type,
+                'notification_id': str(notification.id),
+                'is_critical': notification.is_critical,
+                'tag': notification.type,
+                'url': url,
+                'data': notification.data,
+                'image': image_url,
+                'badge': badge_url,
+                'icon': '/icons/icon-192x192.png',
+                'actions': actions,
+                'vibrate': [200, 100, 200, 100, 200] if notification.is_critical else [200, 100, 200],
+                'requireInteraction': notification.is_critical,
+                'timestamp': get_ist_now().isoformat(),
+            }
+            
+            for subscription in web_subscriptions:
+                await self._send_single_web_push(subscription, push_data)
+    
+    async def _send_expo_push_to_subscriptions(
+        self,
+        subscriptions: list,
+        notification: Notification
+    ) -> None:
+        """
+        Send push notification to all Expo (mobile) subscriptions for a user.
+        Handles token extraction, sending, analytics, and cleanup of stale tokens.
+        """
+        from src.modules.notifications.services.expo_push import (
+            send_expo_push,
+            extract_expo_token,
+        )
         
-        push_data = {
-            'title': notification.title or 'The LSC',
-            'body': notification.message,
-            'message': notification.message,
+        # Build the data payload that the mobile app expects
+        expo_data = {
             'type': notification.type,
             'notification_id': str(notification.id),
-            'is_critical': notification.is_critical,
-            'tag': notification.type,
-            'url': url,
-            'data': notification.data,
-            'image': image_url,
-            'badge': badge_url,
-            'icon': '/icons/icon-192x192.png',
-            'actions': actions,
-            'vibrate': [200, 100, 200, 100, 200] if notification.is_critical else [200, 100, 200],
-            'requireInteraction': notification.is_critical,
-            'timestamp': get_ist_now().isoformat(),
         }
+        if notification.data:
+            # Pass order_id for tap-to-navigate
+            if 'order_id' in notification.data:
+                expo_data['order_id'] = notification.data['order_id']
+            # Pass any extra data the mobile app might need
+            expo_data['action'] = 'view_order' if 'order_id' in notification.data else 'view_notifications'
+        
+        user_id = str(subscriptions[0].user_id) if subscriptions else None
         
         for subscription in subscriptions:
-            await self._send_single_push(subscription, push_data)
+            token = extract_expo_token(subscription.endpoint)
+            
+            # Track analytics
+            try:
+                from src.modules.notifications.services.notification_analytics import track_push_sent
+                await track_push_sent(
+                    self.db, str(subscription.user_id),
+                    notification.type, str(notification.id)
+                )
+            except Exception:
+                pass
+            
+            result = await send_expo_push(
+                token=token,
+                title=notification.title or 'The LSC',
+                body=notification.message,
+                data=expo_data,
+                is_critical=notification.is_critical,
+            )
+            
+            if result.get('success'):
+                # Update last_used_at
+                subscription.last_used_at = get_ist_now()
+                
+                try:
+                    from src.modules.notifications.services.notification_analytics import track_push_delivered
+                    await track_push_delivered(
+                        self.db, str(subscription.user_id),
+                        notification.type, str(notification.id)
+                    )
+                except Exception:
+                    pass
+            
+            elif result.get('should_remove'):
+                # Device unregistered — remove stale subscription
+                logger.info(
+                    f"[Expo Push] Removing stale subscription for user "
+                    f"{subscription.user_id}: {subscription.endpoint[:50]}..."
+                )
+                try:
+                    await self.db.delete(subscription)
+                except Exception as e:
+                    logger.warning(f"[Expo Push] Failed to remove stale subscription: {e}")
+                
+                try:
+                    from src.modules.notifications.services.notification_analytics import track_push_failed
+                    await track_push_failed(
+                        self.db, str(subscription.user_id),
+                        notification.type, str(notification.id),
+                        "Device not registered (Expo)"
+                    )
+                except Exception:
+                    pass
+            
+            else:
+                # Other failure
+                try:
+                    from src.modules.notifications.services.notification_analytics import track_push_failed
+                    await track_push_failed(
+                        self.db, str(subscription.user_id),
+                        notification.type, str(notification.id),
+                        result.get('error', 'Unknown Expo push error')
+                    )
+                except Exception:
+                    pass
     
     def _get_notification_actions(
         self, 
@@ -334,13 +443,14 @@ class NotificationService:
         
         return actions
     
-    async def _send_single_push(
+    async def _send_single_web_push(
         self,
         subscription: PushSubscription,
         data: Dict[str, Any],
         retry_count: int = 0,
         max_retries: int = 3
     ) -> bool:
+        """Send a Web Push (VAPID) notification to a browser subscription."""
         notification_id = data.get('notification_id')
         notification_type = data.get('type', 'unknown')
         user_id = str(subscription.user_id)
@@ -374,7 +484,6 @@ class NotificationService:
             )
             
             subscription.last_used_at = get_ist_now()
-            # logger.info(f"[Push] Successfully sent push to endpoint: {subscription.endpoint[:50]}...")
             
             try:
                 from src.modules.notifications.services.notification_analytics import track_push_delivered
@@ -388,7 +497,7 @@ class NotificationService:
             return False
         except Exception as e:
             error_str = str(e)
-            logger.warning(f"[Push] Failed to send push (attempt {retry_count + 1}): {error_str[:100]}")
+            logger.warning(f"[Web Push] Failed to send (attempt {retry_count + 1}): {error_str[:100]}")
             
             if '410' in error_str or '404' in error_str:
                 try:
@@ -408,12 +517,12 @@ class NotificationService:
                 return False
             
             if '429' in error_str:
-                logger.warning(f"[Push] Rate limited, will retry with backoff")
+                logger.warning(f"[Web Push] Rate limited, will retry with backoff")
             
             if retry_count < max_retries:
                 delay = (2 ** retry_count) + (asyncio.get_event_loop().time() % 1)
                 await asyncio.sleep(delay)
-                return await self._send_single_push(
+                return await self._send_single_web_push(
                     subscription, data, retry_count + 1, max_retries
                 )
             

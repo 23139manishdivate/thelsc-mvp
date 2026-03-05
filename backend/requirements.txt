@@ -31,6 +31,7 @@ resend==2.19.0
 # Push notifications
 pywebpush==2.1.2
 py-vapid==1.9.2
+exponent-server-sdk>=2.1.0
 
 # HTTP client
 httpx==0.28.1
