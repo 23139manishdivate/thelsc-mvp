@@ -9,6 +9,7 @@ import dynamic from 'next/dynamic';
 import Layout from '@/components/Layout';
 import { useTranslations } from 'next-intl';
 import { NotificationPermissionPrompt } from '@/components/NotificationPermissionPrompt';
+import { PushDebugButton } from '@/components/PushDebugButton';
 
 // Loading skeleton for tab content
 function TabSkeleton() {
@@ -149,6 +150,9 @@ export default function VendorDashboard() {
 
             {/* Notification permission prompt - shows immediately for vendors */}
             <NotificationPermissionPrompt timing="immediate" />
+
+            {/* Temporary: Push debug button for testing */}
+            <PushDebugButton />
         </Layout>
     );
 }
