@@ -4,78 +4,18 @@
 // and Firebase Cloud Messaging for background push notifications
 
 // =============================================================================
-// Firebase Cloud Messaging — Background Push Support
+// IMPORTANT: Event handler registration order
 // =============================================================================
-// Firebase must be initialized in the service worker to handle background push
-// notifications (when the app/tab is closed). This replaces the separate
-// firebase-messaging-sw.js file that was never being registered.
-// =============================================================================
-
-importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging-compat.js');
-
-// Firebase configuration — must match frontend .env.local values
-// Note: These are public API keys (safe to include in client-side code)
-firebase.initializeApp({
-  apiKey: 'AIzaSyA0yJh-vb7SbJ-_9-hL_6LhbB177JQ9LsM',
-  authDomain: 'thelsc-web.firebaseapp.com',
-  projectId: 'thelsc-web',
-  storageBucket: 'thelsc-web.firebasestorage.app',
-  messagingSenderId: '1091289015130',
-  appId: '1:1091289015130:web:93693e0b8156a04eef0963',
-});
-
-// Initialize Firebase Messaging for background message handling
-const fcmMessaging = firebase.messaging();
-
-console.log('[SW] Firebase Cloud Messaging initialized in service worker');
-
-// Handle background messages from FCM
-// This fires when a push arrives via FCM while the app is in background/closed.
-// For VAPID-sent pushes, the 'push' event handler below will fire instead.
-fcmMessaging.onBackgroundMessage((payload) => {
-  console.log('[SW] FCM Background message received:', payload);
-
-  // Extract notification data from FCM payload
-  const title = payload.notification?.title || payload.data?.title || 'The LSC';
-  const body = payload.notification?.body || payload.data?.body || payload.data?.message || 'You have a new notification';
-  const type = payload.data?.type || 'fcm-notification';
-  const isCritical = payload.data?.is_critical === 'true' ||
-    type === 'new_order' ||
-    type === 'order_cancelled_by_vendor' ||
-    type?.includes('vendor_unavailable');
-
-  const options = {
-    body: body,
-    icon: payload.notification?.icon || '/icons/icon-192.png',
-    badge: '/icons/icon-192.png',
-    tag: type,
-    renotify: true,
-    silent: false,
-    data: {
-      url: payload.data?.url || '/',
-      notification_id: payload.data?.notification_id || null,
-      type: type,
-      timestamp: Date.now(),
-    },
-    requireInteraction: isCritical,
-    vibrate: isCritical ? [200, 100, 200, 100, 200] : [200, 100, 200],
-    actions: getNotificationActions(type),
-  };
-
-  // Add image if provided
-  if (payload.notification?.image) {
-    options.image = payload.notification.image;
-  }
-
-  return self.registration.showNotification(title, options);
-});
-
-// =============================================================================
-// Main Service Worker Code
+// Our push/notificationclick handlers MUST be registered BEFORE Firebase's SDK
+// loads, because Firebase's messaging SDK adds its own push listener that
+// intercepts ALL push events. If Firebase's handler fires first, it calls
+// event.waitUntil(Promise.resolve()) for non-FCM messages, which causes
+// showNotification() in our handler to be silently dropped by the browser.
+//
+// Firebase is initialized at the BOTTOM of this file, AFTER our handlers.
 // =============================================================================
 
-const CACHE_NAME = 'thelsc-v7';
+const CACHE_NAME = 'thelsc-v8';
 const OFFLINE_PAGE = '/offline';
 
 // Extended precache list for better offline experience
@@ -106,7 +46,7 @@ let notificationQueue = [];
 
 // Install event: precache essential resources
 self.addEventListener('install', (event) => {
-  console.log('[SW] Installing service worker v7...');
+  console.log('[SW] Installing service worker v8...');
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       console.log('[SW] Precaching essential resources');
@@ -126,7 +66,7 @@ self.addEventListener('install', (event) => {
 
 // Activate event: clean up old caches
 self.addEventListener('activate', (event) => {
-  console.log('[SW] Activating service worker v7...');
+  console.log('[SW] Activating service worker v8...');
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
@@ -1024,4 +964,78 @@ self.addEventListener('unhandledrejection', (event) => {
   console.error('[SW] Unhandled rejection:', event.reason);
 });
 
-console.log('[SW] Service Worker v7 loaded');
+console.log('[SW] Service Worker v8 loaded');
+
+// =============================================================================
+// Firebase Cloud Messaging — Background Push Support
+// =============================================================================
+// Firebase is initialized AFTER all our event handlers above. This is critical
+// because Firebase's messaging SDK adds its own push listener. If Firebase
+// loads first, its handler intercepts ALL push events (even VAPID ones) and
+// prevents our showNotification() from working.
+//
+// With Firebase loaded last:
+// 1. VAPID pushes (from pywebpush) → our push handler fires first → shows notification ✅
+// 2. FCM pushes → Firebase's handler + onBackgroundMessage → shows notification ✅
+// 3. DevTools test pushes → our push handler fires first → shows notification ✅
+// =============================================================================
+
+try {
+  importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js');
+  importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging-compat.js');
+
+  firebase.initializeApp({
+    apiKey: 'AIzaSyA0yJh-vb7SbJ-_9-hL_6LhbB177JQ9LsM',
+    authDomain: 'thelsc-web.firebaseapp.com',
+    projectId: 'thelsc-web',
+    storageBucket: 'thelsc-web.firebasestorage.app',
+    messagingSenderId: '1091289015130',
+    appId: '1:1091289015130:web:93693e0b8156a04eef0963',
+  });
+
+  const fcmMessaging = firebase.messaging();
+
+  console.log('[SW] Firebase Cloud Messaging initialized in service worker');
+
+  // Handle background messages specifically from FCM
+  // This fires when a push arrives via FCM while the app is in background/closed.
+  // For VAPID pushes, our 'push' event handler above already handled it.
+  fcmMessaging.onBackgroundMessage((payload) => {
+    console.log('[SW] FCM Background message received:', payload);
+
+    const title = payload.notification?.title || payload.data?.title || 'The LSC';
+    const body = payload.notification?.body || payload.data?.body || payload.data?.message || 'You have a new notification';
+    const type = payload.data?.type || 'fcm-notification';
+    const isCritical = payload.data?.is_critical === 'true' ||
+      type === 'new_order' ||
+      type === 'order_cancelled_by_vendor' ||
+      type?.includes('vendor_unavailable');
+
+    const options = {
+      body: body,
+      icon: payload.notification?.icon || '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: type,
+      renotify: true,
+      silent: false,
+      data: {
+        url: payload.data?.url || '/',
+        notification_id: payload.data?.notification_id || null,
+        type: type,
+        timestamp: Date.now(),
+      },
+      requireInteraction: isCritical,
+      vibrate: isCritical ? [200, 100, 200, 100, 200] : [200, 100, 200],
+      actions: getNotificationActions(type),
+    };
+
+    if (payload.notification?.image) {
+      options.image = payload.notification.image;
+    }
+
+    return self.registration.showNotification(title, options);
+  });
+} catch (firebaseError) {
+  // Firebase is optional — VAPID push works without it
+  console.warn('[SW] Firebase initialization failed (non-fatal):', firebaseError);
+}
