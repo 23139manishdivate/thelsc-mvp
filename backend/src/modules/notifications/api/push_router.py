@@ -27,35 +27,73 @@ _vapid_private_key_raw = os.getenv("VAPID_PRIVATE_KEY", "")
 _vapid_public_key_raw = os.getenv("VAPID_PUBLIC_KEY", "")
 VAPID_CLAIMS_EMAIL = os.getenv("VAPID_CLAIMS_EMAIL", "mailto:support@thelsc.in")
 
-def _clean_vapid_key(raw_key: str) -> str:
-    """Clean VAPID key from environment variable.
+def _prepare_vapid_private_key(raw_key: str) -> str:
+    """Convert VAPID private key to the raw base64url format pywebpush needs.
     
-    Azure App Service may store keys with various escaping.
-    This handles all common formats.
+    pywebpush expects EITHER:
+    - A file path to a PEM file
+    - A raw base64url-encoded 32-byte EC private key string
+    
+    It does NOT accept PEM strings directly. Azure stores our key in PEM
+    format with literal \\n characters, so we must convert it.
     """
     if not raw_key:
         return ""
     
     key = raw_key.strip()
     
-    # Handle escaped newlines (\\n -> \n)
+    # Handle escaped newlines from Azure (literal \\n -> actual newlines)
     key = key.replace("\\n", "\n")
     
-    # If it looks like a PEM key, keep newlines
-    if key.startswith("-----"):
-        return key
-    
-    # For raw base64url keys, remove ALL whitespace/newlines
-    # VAPID raw keys should be a single continuous base64url string
-    key = key.replace("\n", "").replace("\r", "").replace(" ", "")
-    
-    # Remove any surrounding quotes that Azure might add
+    # Remove surrounding quotes Azure might add
     key = key.strip('"').strip("'")
     
+    # If it's a PEM key, parse it and extract the raw 32-byte private scalar
+    if "-----BEGIN" in key:
+        try:
+            from cryptography.hazmat.primitives.serialization import load_pem_private_key
+            from cryptography.hazmat.primitives.asymmetric.ec import ECDSA, SECP256R1
+            import base64
+            
+            # Ensure PEM has proper newlines
+            pem_bytes = key.encode('utf-8')
+            
+            private_key = load_pem_private_key(pem_bytes, password=None)
+            
+            # Extract the raw 32-byte private number
+            private_numbers = private_key.private_numbers()
+            raw_bytes = private_numbers.private_value.to_bytes(32, byteorder='big')
+            
+            # Convert to base64url (no padding) — this is what pywebpush expects
+            raw_b64url = base64.urlsafe_b64encode(raw_bytes).rstrip(b'=').decode('ascii')
+            
+            logging.getLogger(__name__).info(
+                f"[VAPID] Converted PEM private key to raw base64url ({len(raw_b64url)} chars)"
+            )
+            return raw_b64url
+            
+        except Exception as e:
+            logging.getLogger(__name__).error(f"[VAPID] Failed to parse PEM private key: {e}")
+            # Fall through and return the key as-is (will likely fail in pywebpush)
+            return key
+    
+    # For raw base64url keys, just clean up whitespace
+    key = key.replace("\n", "").replace("\r", "").replace(" ", "")
     return key
 
-VAPID_PRIVATE_KEY = _clean_vapid_key(_vapid_private_key_raw) or None
-VAPID_PUBLIC_KEY = _clean_vapid_key(_vapid_public_key_raw) or None
+def _clean_vapid_public_key(raw_key: str) -> str:
+    """Clean VAPID public key from environment variable."""
+    if not raw_key:
+        return ""
+    key = raw_key.strip()
+    key = key.replace("\\n", "\n")
+    key = key.strip('"').strip("'")
+    # Public keys are always raw base64url strings
+    key = key.replace("\n", "").replace("\r", "").replace(" ", "")
+    return key
+
+VAPID_PRIVATE_KEY = _prepare_vapid_private_key(_vapid_private_key_raw) or None
+VAPID_PUBLIC_KEY = _clean_vapid_public_key(_vapid_public_key_raw) or None
 
 
 @router.post("/subscribe", response_model=PushSubscriptionResponse)
