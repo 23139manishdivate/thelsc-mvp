@@ -43,6 +43,32 @@ export function ServiceWorkerRegistration() {
 
     const registerServiceWorker = async () => {
       try {
+        // =====================================================================
+        // Step 1: Clean up stale service worker registrations
+        // =====================================================================
+        // The old firebase-messaging-sw.js was previously registered at scope
+        // /firebase-cloud-messaging-push-scope. Even though the file was deleted,
+        // the browser keeps the registration cached. We must explicitly unregister
+        // it, otherwise Firebase's getToken() tries to use the stale SW (404)
+        // and times out repeatedly.
+        // =====================================================================
+        try {
+          const allRegistrations = await navigator.serviceWorker.getRegistrations();
+          for (const reg of allRegistrations) {
+            // Unregister any SW that isn't our main sw.js at scope /
+            if (reg.scope !== `${window.location.origin}/`) {
+              console.log(`[SW] Unregistering stale service worker at scope: ${reg.scope}`);
+              await reg.unregister();
+            }
+          }
+        } catch (cleanupError) {
+          // Non-fatal — log and continue
+          console.warn('[SW] Stale SW cleanup failed:', cleanupError);
+        }
+
+        // =====================================================================
+        // Step 2: Register our main service worker
+        // =====================================================================
         const reg = await navigator.serviceWorker.register('/sw.js', {
           scope: '/',
           updateViaCache: 'none', // Always check for updates
