@@ -101,12 +101,14 @@ class NotificationService:
                 push_tasks = await self._prepare_push_tasks(user_id, notification)
                 
                 if push_tasks:
-                    # Fire-and-forget: send pushes without blocking the response
-                    # These tasks only use pywebpush (no DB needed)
-                    asyncio.create_task(self._execute_push_tasks(push_tasks))
-                    logger.info(f"[Push] Queued {len(push_tasks)} push notification(s) for user {user_id}")
+                    # Send pushes synchronously — reliability over response time
+                    # asyncio.create_task was unreliable (tasks could be GC'd)
+                    await self._execute_push_tasks(push_tasks)
+                    logger.info(f"[Push] Sent {len(push_tasks)} push notification(s) for user {user_id}")
+                else:
+                    logger.info(f"[Push] No push tasks prepared for user {user_id}")
             except Exception as e:
-                logger.warning(f"[Notification] Failed to prepare push tasks: {e}")
+                logger.error(f"[Notification] Push notification failed: {e}", exc_info=True)
         
         return notification
     
