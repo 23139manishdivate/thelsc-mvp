@@ -1,8 +1,81 @@
 // Service Worker for The LSC PWA
 // Enhanced implementation with background sync, periodic sync, robust notification handling,
-// rich notifications, notification grouping, offline order queue, and analytics tracking
+// rich notifications, notification grouping, offline order queue, analytics tracking,
+// and Firebase Cloud Messaging for background push notifications
 
-const CACHE_NAME = 'thelsc-v6';
+// =============================================================================
+// Firebase Cloud Messaging — Background Push Support
+// =============================================================================
+// Firebase must be initialized in the service worker to handle background push
+// notifications (when the app/tab is closed). This replaces the separate
+// firebase-messaging-sw.js file that was never being registered.
+// =============================================================================
+
+importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging-compat.js');
+
+// Firebase configuration — must match frontend .env.local values
+// Note: These are public API keys (safe to include in client-side code)
+firebase.initializeApp({
+  apiKey: 'AIzaSyA0yJh-vb7SbJ-_9-hL_6LhbB177JQ9LsM',
+  authDomain: 'thelsc-web.firebaseapp.com',
+  projectId: 'thelsc-web',
+  storageBucket: 'thelsc-web.firebasestorage.app',
+  messagingSenderId: '1091289015130',
+  appId: '1:1091289015130:web:93693e0b8156a04eef0963',
+});
+
+// Initialize Firebase Messaging for background message handling
+const fcmMessaging = firebase.messaging();
+
+console.log('[SW] Firebase Cloud Messaging initialized in service worker');
+
+// Handle background messages from FCM
+// This fires when a push arrives via FCM while the app is in background/closed.
+// For VAPID-sent pushes, the 'push' event handler below will fire instead.
+fcmMessaging.onBackgroundMessage((payload) => {
+  console.log('[SW] FCM Background message received:', payload);
+
+  // Extract notification data from FCM payload
+  const title = payload.notification?.title || payload.data?.title || 'The LSC';
+  const body = payload.notification?.body || payload.data?.body || payload.data?.message || 'You have a new notification';
+  const type = payload.data?.type || 'fcm-notification';
+  const isCritical = payload.data?.is_critical === 'true' ||
+    type === 'new_order' ||
+    type === 'order_cancelled_by_vendor' ||
+    type?.includes('vendor_unavailable');
+
+  const options = {
+    body: body,
+    icon: payload.notification?.icon || '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    tag: type,
+    renotify: true,
+    silent: false,
+    data: {
+      url: payload.data?.url || '/',
+      notification_id: payload.data?.notification_id || null,
+      type: type,
+      timestamp: Date.now(),
+    },
+    requireInteraction: isCritical,
+    vibrate: isCritical ? [200, 100, 200, 100, 200] : [200, 100, 200],
+    actions: getNotificationActions(type),
+  };
+
+  // Add image if provided
+  if (payload.notification?.image) {
+    options.image = payload.notification.image;
+  }
+
+  return self.registration.showNotification(title, options);
+});
+
+// =============================================================================
+// Main Service Worker Code
+// =============================================================================
+
+const CACHE_NAME = 'thelsc-v7';
 const OFFLINE_PAGE = '/offline';
 
 // Extended precache list for better offline experience
@@ -427,8 +500,15 @@ self.addEventListener('notificationclose', (event) => {
 // Mark notification as read via API
 async function markNotificationAsRead(notificationId) {
   try {
+    // Determine backend API URL
+    // In production, the API is at the same origin or a configured endpoint
+    // In development, the API runs on port 8000
+    const apiUrl = self.location.origin.includes('localhost')
+      ? 'http://127.0.0.1:8000'
+      : self.location.origin;
+
     // This is a best-effort operation
-    await fetch(`/notifications/${notificationId}/read`, {
+    await fetch(`${apiUrl}/api/v1/notifications/${notificationId}/read`, {
       method: 'PUT',
       credentials: 'include',
     });
@@ -944,4 +1024,4 @@ self.addEventListener('unhandledrejection', (event) => {
   console.error('[SW] Unhandled rejection:', event.reason);
 });
 
-console.log('[SW] Service Worker v5 loaded');
+console.log('[SW] Service Worker v7 loaded');
