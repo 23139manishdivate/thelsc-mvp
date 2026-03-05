@@ -24,9 +24,38 @@ router = APIRouter(
 
 # VAPID Configuration
 _vapid_private_key_raw = os.getenv("VAPID_PRIVATE_KEY", "")
-VAPID_PRIVATE_KEY = _vapid_private_key_raw.replace("\\n", "\n") if _vapid_private_key_raw else None
-VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY")
+_vapid_public_key_raw = os.getenv("VAPID_PUBLIC_KEY", "")
 VAPID_CLAIMS_EMAIL = os.getenv("VAPID_CLAIMS_EMAIL", "mailto:support@thelsc.in")
+
+def _clean_vapid_key(raw_key: str) -> str:
+    """Clean VAPID key from environment variable.
+    
+    Azure App Service may store keys with various escaping.
+    This handles all common formats.
+    """
+    if not raw_key:
+        return ""
+    
+    key = raw_key.strip()
+    
+    # Handle escaped newlines (\\n -> \n)
+    key = key.replace("\\n", "\n")
+    
+    # If it looks like a PEM key, keep newlines
+    if key.startswith("-----"):
+        return key
+    
+    # For raw base64url keys, remove ALL whitespace/newlines
+    # VAPID raw keys should be a single continuous base64url string
+    key = key.replace("\n", "").replace("\r", "").replace(" ", "")
+    
+    # Remove any surrounding quotes that Azure might add
+    key = key.strip('"').strip("'")
+    
+    return key
+
+VAPID_PRIVATE_KEY = _clean_vapid_key(_vapid_private_key_raw) or None
+VAPID_PUBLIC_KEY = _clean_vapid_key(_vapid_public_key_raw) or None
 
 
 @router.post("/subscribe", response_model=PushSubscriptionResponse)
@@ -241,15 +270,47 @@ async def test_push_notification(
     Returns detailed diagnostic info about every step.
     """
     logger = logging.getLogger(__name__)
+    import base64
+    
+    # Detailed key diagnostics
+    priv_key = VAPID_PRIVATE_KEY or ""
+    pub_key = VAPID_PUBLIC_KEY or ""
+    
     diagnostics = {
         "step": "init",
         "user_id": str(current_user.id),
         "user_email": current_user.email,
         "vapid_configured": bool(VAPID_PRIVATE_KEY and VAPID_PUBLIC_KEY),
-        "vapid_public_key_preview": VAPID_PUBLIC_KEY[:20] + "..." if VAPID_PUBLIC_KEY else "NOT SET",
-        "vapid_private_key_set": bool(VAPID_PRIVATE_KEY),
         "vapid_claims_email": VAPID_CLAIMS_EMAIL,
+        "vapid_private_key_info": {
+            "is_set": bool(VAPID_PRIVATE_KEY),
+            "length": len(priv_key),
+            "first_10_chars": priv_key[:10] + "..." if priv_key else "EMPTY",
+            "last_5_chars": "..." + priv_key[-5:] if priv_key else "EMPTY",
+            "is_pem": priv_key.startswith("-----") if priv_key else False,
+            "contains_newlines": "\n" in priv_key if priv_key else False,
+            "contains_spaces": " " in priv_key if priv_key else False,
+            "contains_backslash_n": "\\n" in priv_key if priv_key else False,
+            "raw_env_length": len(_vapid_private_key_raw),
+            "raw_env_first_10": _vapid_private_key_raw[:10] + "..." if _vapid_private_key_raw else "EMPTY",
+        },
+        "vapid_public_key_info": {
+            "is_set": bool(VAPID_PUBLIC_KEY),
+            "length": len(pub_key),
+            "first_20_chars": pub_key[:20] + "..." if pub_key else "EMPTY",
+        },
     }
+    
+    # Try to base64url-decode the private key to check its format
+    if priv_key and not priv_key.startswith("-----"):
+        try:
+            # Add padding if needed
+            padded = priv_key + "=" * (4 - len(priv_key) % 4) if len(priv_key) % 4 else priv_key
+            decoded = base64.urlsafe_b64decode(padded)
+            diagnostics["vapid_private_key_info"]["decoded_byte_length"] = len(decoded)
+            diagnostics["vapid_private_key_info"]["expected_32_bytes"] = len(decoded) == 32
+        except Exception as e:
+            diagnostics["vapid_private_key_info"]["decode_error"] = str(e)
     
     if not VAPID_PRIVATE_KEY or not VAPID_PUBLIC_KEY:
         diagnostics["error"] = "VAPID keys not configured on backend"
