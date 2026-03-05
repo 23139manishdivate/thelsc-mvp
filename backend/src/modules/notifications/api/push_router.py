@@ -220,7 +220,6 @@ async def unsubscribe_endpoint(
             detail=f"Failed to unsubscribe: {str(e)}"
         )
 
-
 @router.get("/vapid-public-key")
 async def get_vapid_public_key():
     if not VAPID_PUBLIC_KEY:
@@ -230,3 +229,156 @@ async def get_vapid_public_key():
         )
     
     return {"public_key": VAPID_PUBLIC_KEY}
+
+
+@router.post("/test")
+async def test_push_notification(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Send a test push notification to the current user.
+    Returns detailed diagnostic info about every step.
+    """
+    logger = logging.getLogger(__name__)
+    diagnostics = {
+        "step": "init",
+        "user_id": str(current_user.id),
+        "user_email": current_user.email,
+        "vapid_configured": bool(VAPID_PRIVATE_KEY and VAPID_PUBLIC_KEY),
+        "vapid_public_key_preview": VAPID_PUBLIC_KEY[:20] + "..." if VAPID_PUBLIC_KEY else "NOT SET",
+        "vapid_private_key_set": bool(VAPID_PRIVATE_KEY),
+        "vapid_claims_email": VAPID_CLAIMS_EMAIL,
+    }
+    
+    if not VAPID_PRIVATE_KEY or not VAPID_PUBLIC_KEY:
+        diagnostics["error"] = "VAPID keys not configured on backend"
+        return diagnostics
+    
+    # Step 1: Find subscriptions
+    diagnostics["step"] = "finding_subscriptions"
+    result = await db.execute(
+        select(PushSubscription).where(
+            PushSubscription.user_id == current_user.id
+        )
+    )
+    subscriptions = result.scalars().all()
+    
+    diagnostics["subscriptions_count"] = len(subscriptions)
+    diagnostics["subscriptions"] = []
+    
+    if not subscriptions:
+        diagnostics["error"] = "No push subscriptions found for this user. Browse to thelsc.in, allow notifications, and check console for '[Push] Auto-subscribed'."
+        return diagnostics
+    
+    for sub in subscriptions:
+        diagnostics["subscriptions"].append({
+            "id": str(sub.id),
+            "endpoint_preview": sub.endpoint[:80] + "..." if len(sub.endpoint) > 80 else sub.endpoint,
+            "has_p256dh": bool(sub.p256dh_key),
+            "has_auth": bool(sub.auth_key),
+            "device_type": sub.device_type,
+            "created_at": str(sub.created_at),
+            "last_used_at": str(sub.last_used_at),
+        })
+    
+    # Step 2: Try to send push to each subscription
+    diagnostics["step"] = "sending_pushes"
+    diagnostics["push_results"] = []
+    
+    import json
+    
+    test_payload = {
+        "title": "🚀 Backend Push Test",
+        "body": f"Real push from the backend to {current_user.email}!",
+        "type": "system_announcement",
+        "url": "/customer",
+        "is_critical": True,
+        "notification_id": "test-push-backend",
+        "tag": f"test-push-{int(get_ist_now().timestamp())}",
+    }
+    
+    for sub in subscriptions:
+        push_result = {
+            "subscription_id": str(sub.id),
+            "endpoint_preview": sub.endpoint[:80],
+            "device_type": sub.device_type,
+        }
+        
+        # Check if Expo token
+        from src.modules.notifications.services.expo_push import is_expo_token
+        if is_expo_token(sub.endpoint):
+            push_result["type"] = "expo"
+            push_result["status"] = "skipped_expo"
+            diagnostics["push_results"].append(push_result)
+            continue
+        
+        if not sub.p256dh_key or not sub.auth_key:
+            push_result["status"] = "error"
+            push_result["error"] = "Missing p256dh or auth key"
+            diagnostics["push_results"].append(push_result)
+            continue
+        
+        push_result["type"] = "web_vapid"
+        
+        try:
+            from pywebpush import webpush, WebPushException
+            push_result["pywebpush_installed"] = True
+        except ImportError:
+            push_result["pywebpush_installed"] = False
+            push_result["status"] = "error"
+            push_result["error"] = "pywebpush NOT installed on server!"
+            diagnostics["push_results"].append(push_result)
+            continue
+        
+        subscription_info = {
+            "endpoint": sub.endpoint,
+            "keys": {
+                "p256dh": sub.p256dh_key,
+                "auth": sub.auth_key,
+            }
+        }
+        
+        try:
+            import asyncio
+            loop = asyncio.get_event_loop()
+            response = await loop.run_in_executor(
+                None,
+                lambda: webpush(
+                    subscription_info=subscription_info,
+                    data=json.dumps(test_payload),
+                    vapid_private_key=VAPID_PRIVATE_KEY,
+                    vapid_claims={"sub": VAPID_CLAIMS_EMAIL}
+                )
+            )
+            push_result["status"] = "success"
+            push_result["http_status"] = response.status_code
+            push_result["response_preview"] = str(response.text)[:200] if hasattr(response, 'text') else "OK"
+            logger.info(f"[Push Test] ✅ Sent to {sub.endpoint[:50]}... HTTP {response.status_code}")
+        except WebPushException as e:
+            push_result["status"] = "error"
+            push_result["error"] = str(e)[:300]
+            if hasattr(e, 'response') and e.response is not None:
+                push_result["http_status"] = e.response.status_code
+                push_result["response_body"] = str(e.response.text)[:300]
+                
+                if e.response.status_code == 410:
+                    push_result["diagnosis"] = "Subscription EXPIRED (410 Gone). User needs to re-subscribe."
+                elif e.response.status_code == 401:
+                    push_result["diagnosis"] = "VAPID key MISMATCH (401). The subscription was created with a different VAPID key than the backend is using."
+                elif e.response.status_code == 403:
+                    push_result["diagnosis"] = "VAPID auth failed (403). Check VAPID_PRIVATE_KEY format."
+            logger.error(f"[Push Test] ❌ WebPushException: {e}")
+        except Exception as e:
+            push_result["status"] = "error"
+            push_result["error"] = f"{type(e).__name__}: {str(e)[:300]}"
+            logger.error(f"[Push Test] ❌ Unexpected: {type(e).__name__}: {e}")
+        
+        diagnostics["push_results"].append(push_result)
+    
+    # Summary
+    success_count = sum(1 for r in diagnostics["push_results"] if r.get("status") == "success")
+    diagnostics["step"] = "complete"
+    diagnostics["summary"] = f"{success_count}/{len(diagnostics['push_results'])} pushes sent successfully"
+    
+    return diagnostics
