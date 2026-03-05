@@ -33,9 +33,38 @@ from src.modules.realtime.router import broadcast_to_user
 
 # VAPID Configuration
 _vapid_private_key_raw = os.getenv("VAPID_PRIVATE_KEY", "")
-VAPID_PRIVATE_KEY = _vapid_private_key_raw.replace("\\n", "\n") if _vapid_private_key_raw else None
-VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY")
+_vapid_public_key_raw = os.getenv("VAPID_PUBLIC_KEY", "")
 VAPID_CLAIMS_EMAIL = os.getenv("VAPID_CLAIMS_EMAIL", "mailto:support@thelsc.in")
+
+def _clean_vapid_key(raw_key: str) -> str:
+    """Clean VAPID key from environment variable.
+    
+    Azure App Service may store keys with various escaping.
+    This handles all common formats.
+    """
+    if not raw_key:
+        return ""
+    
+    key = raw_key.strip()
+    
+    # Handle escaped newlines (\\n -> \n)
+    key = key.replace("\\n", "\n")
+    
+    # If it looks like a PEM key, keep newlines
+    if key.startswith("-----"):
+        return key
+    
+    # For raw base64url keys, remove ALL whitespace/newlines
+    # VAPID raw keys should be a single continuous base64url string
+    key = key.replace("\n", "").replace("\r", "").replace(" ", "")
+    
+    # Remove any surrounding quotes that Azure might add
+    key = key.strip('"').strip("'")
+    
+    return key
+
+VAPID_PRIVATE_KEY = _clean_vapid_key(_vapid_private_key_raw) or None
+VAPID_PUBLIC_KEY = _clean_vapid_key(_vapid_public_key_raw) or None
 
 
 class NotificationService:
