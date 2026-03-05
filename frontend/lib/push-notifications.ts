@@ -259,10 +259,76 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 }
 
 /**
+ * Force-refresh the push subscription.
+ * Unsubscribes from the old one and creates a brand new subscription.
+ * 
+ * This fixes the case where a subscription has expired on the push service
+ * (410 Gone) but the browser still returns the stale subscription.
+ * 
+ * @returns Promise<boolean> - true if re-subscribed successfully
+ */
+export async function refreshPushSubscription(): Promise<boolean> {
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      return false;
+    }
+
+    const registration = await navigator.serviceWorker.ready;
+
+    // Unsubscribe from old subscription (if any)
+    const oldSub = await registration.pushManager.getSubscription();
+    if (oldSub) {
+      console.log('[Push] Unsubscribing old subscription to force refresh...');
+      await oldSub.unsubscribe();
+    }
+
+    // Create fresh subscription
+    const newSub = await subscribeToPushNotifications(registration);
+    if (!newSub) {
+      console.warn('[Push] Failed to create new subscription during refresh');
+      return false;
+    }
+
+    // Send to backend
+    const sent = await sendSubscriptionToBackend(newSub);
+    console.log('[Push] ✅ Subscription refreshed and sent to backend:', sent);
+
+    // Record refresh timestamp
+    try {
+      localStorage.setItem('push_subscription_refreshed_at', Date.now().toString());
+    } catch {
+      // localStorage might not be available
+    }
+
+    return sent;
+  } catch (error) {
+    console.error('[Push] Error refreshing subscription:', error);
+    return false;
+  }
+}
+
+/**
+ * Check if the push subscription should be refreshed.
+ * Returns true if subscription is older than 7 days.
+ */
+function shouldRefreshSubscription(): boolean {
+  try {
+    const lastRefreshed = localStorage.getItem('push_subscription_refreshed_at');
+    if (!lastRefreshed) return true; // Never refreshed
+
+    const daysSinceRefresh = (Date.now() - parseInt(lastRefreshed, 10)) / (1000 * 60 * 60 * 24);
+    return daysSinceRefresh > 7;
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Automatically subscribe vendor to push notifications after login.
  * - Checks if browser supports notifications
  * - Requests permission only if 'default' (never denied)
  * - Creates subscription and sends to backend
+ * - Force-refreshes subscription if older than 7 days
  * - Only runs once per session (uses sessionStorage flag)
  * 
  * @returns Promise<boolean> - true if subscribed, false otherwise
@@ -325,6 +391,12 @@ export async function autoSubscribeVendorToPush(): Promise<boolean> {
       return false;
     }
 
+    // Force refresh if subscription is stale (>7 days old)
+    if (shouldRefreshSubscription()) {
+      console.log('[Push] Subscription is stale, force refreshing...');
+      return await refreshPushSubscription();
+    }
+
     // Check if already subscribed
     const existingSubscription = await getPushSubscription(registration);
     if (existingSubscription) {
@@ -350,6 +422,14 @@ export async function autoSubscribeVendorToPush(): Promise<boolean> {
     if (process.env.NODE_ENV === 'development') {
       console.log('[Push] New subscription sent to backend:', sent);
     }
+
+    // Record subscription time
+    try {
+      localStorage.setItem('push_subscription_refreshed_at', Date.now().toString());
+    } catch {
+      // Ignore
+    }
+
     return sent;
 
   } catch (error) {

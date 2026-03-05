@@ -57,9 +57,23 @@ export function NotificationPermissionPrompt({
 
         // If already granted, ensure subscription is active
         if (currentPermission === 'granted') {
-            // Auto-subscribe in background
+            // Auto-subscribe in background, force-refresh if stale
             (async () => {
                 try {
+                    const { refreshPushSubscription } = await import('@/lib/push-notifications');
+
+                    // Check if subscription needs refresh
+                    const lastRefreshed = localStorage.getItem('push_subscription_refreshed_at');
+                    const needsRefresh = !lastRefreshed ||
+                        (Date.now() - parseInt(lastRefreshed, 10)) > 7 * 24 * 60 * 60 * 1000;
+
+                    if (needsRefresh) {
+                        console.log('[Push] Subscription stale or missing, force refreshing...');
+                        await refreshPushSubscription();
+                        return;
+                    }
+
+                    // Otherwise just ensure existing subscription is synced
                     const registration = await navigator.serviceWorker.ready;
                     let subscription = await getPushSubscription(registration);
                     if (!subscription) {
