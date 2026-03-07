@@ -36,10 +36,10 @@ import {
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCart } from '@/contexts/CartContext';
-import { toISTDateString, toISTTimeString } from '@/lib/dateUtils';
+import { toISTDateString, toISTTimeString, getISTDateString, getISTDateWithOffset } from '@/lib/dateUtils';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
-import { format, isToday, isYesterday, startOfWeek, isWithinInterval } from 'date-fns';
+import { format, isToday, isYesterday } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // --- Types ---
@@ -309,14 +309,18 @@ export default function OrdersPage() {
             orders = orders.filter(o => ['delivered', 'cancelled_by_customer', 'cancelled_by_vendor'].includes(o.status));
         }
 
-        // Date Filters
+        // Date Filters — use IST-aware date string comparison
+        // Backend stores datetimes as naive IST, so we must compare using IST date strings
         if (quickDateFilter !== 'all') {
-            const now = new Date();
+            const todayIST = getISTDateString();
+            const yesterdayIST = getISTDateWithOffset(-1);
+            const weekStartIST = getISTDateWithOffset(-6);
+
             orders = orders.filter(o => {
-                const d = new Date(o.order_date);
-                if (quickDateFilter === 'today') return isToday(d);
-                if (quickDateFilter === 'yesterday') return isYesterday(d);
-                if (quickDateFilter === 'week') return isWithinInterval(d, { start: startOfWeek(now, { weekStartsOn: 1 }), end: now });
+                const orderDateIST = toISTDateString(o.order_date);
+                if (quickDateFilter === 'today') return orderDateIST === todayIST;
+                if (quickDateFilter === 'yesterday') return orderDateIST === yesterdayIST;
+                if (quickDateFilter === 'week') return orderDateIST >= weekStartIST && orderDateIST <= todayIST;
                 return true;
             });
         }

@@ -5,7 +5,7 @@ import { VendorDashboardStats } from '@/lib/types';
 import StatsCard from './analytics/StatsCard';
 import { RevenueChart, OrderStatusChart, MealTypeChart } from './analytics/Charts';
 import TopItems from './analytics/TopItems';
-import MenuMatrix from './analytics/MenuMatrix';
+import TopCustomers from './analytics/TopCustomers';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DollarSign, ShoppingBag, TrendingUp, XCircle, Calendar, Activity } from 'lucide-react';
@@ -179,8 +179,8 @@ export default function Analytics() {
                 <TopItems />
             </div>
 
-            {/* Menu Matrix */}
-            <MenuMatrix />
+            {/* Top Customers */}
+            <TopCustomers />
         </div>
     );
 }

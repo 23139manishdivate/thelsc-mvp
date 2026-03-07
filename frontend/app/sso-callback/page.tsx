@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { useAuth, useUser, useClerk } from '@clerk/nextjs';
 import { useRouter } from 'next/navigation';
-import { Loader2, AlertCircle } from 'lucide-react';
+import { Loader2, AlertCircle, UserPlus, ArrowLeft } from 'lucide-react';
 import Button from '@/components/ui/button';
 import Link from 'next/link';
 
@@ -17,7 +17,7 @@ import Link from 'next/link';
  * 1. User completes OAuth flow → lands here
  * 2. Wait for Clerk to fully load
  * 3. For OAuth sign-ins: Validate user exists in our backend
- *    - If user doesn't exist → sign them out and redirect to register
+ *    - If user doesn't exist → sign them out and show clear error with registration CTA
  *    - If user exists → continue
  * 4. Sync user to backend (to get/create their role)
  * 5. Redirect to appropriate dashboard based on role
@@ -72,7 +72,6 @@ export default function SSOCallbackPage() {
                 const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000';
 
                 // Check if this is an OAuth sign-in (user may not have password)
-                // We need to verify the user exists in our backend
                 const isOAuthUser = user.externalAccounts && user.externalAccounts.length > 0;
                 const hasPassword = user.passwordEnabled;
 
@@ -89,16 +88,17 @@ export default function SSOCallbackPage() {
                             const checkData = await checkResponse.json();
 
                             if (!checkData.exists) {
-                                // User doesn't exist in our backend
-                                // This is a new user trying to sign in via OAuth
-                                // Sign them out and redirect to register
-                                setError('No account found with this email. Please register first to create your account.');
+                                // User doesn't exist in our backend — sign out immediately
+                                // and show a persistent error with clear next steps
+                                setError('This Google account is not yet registered. Please create an account first before using Google Sign-In.');
                                 setShowRegisterLink(true);
 
-                                // Sign out after a delay to show the message
-                                setTimeout(async () => {
+                                // Sign out immediately so there's no dangling auth state
+                                try {
                                     await signOut();
-                                }, 3000);
+                                } catch (signOutErr) {
+                                    console.warn('Sign out during unregistered redirect:', signOutErr);
+                                }
                                 return;
                             }
                         }
@@ -111,7 +111,6 @@ export default function SSOCallbackPage() {
                 setStatus('Setting up your account...');
 
                 // Get role from Clerk user metadata (set during sign-up)
-                // Default to 'customer' if not set
                 const role = (user.unsafeMetadata?.role as string) ||
                     (user.publicMetadata?.role as string) ||
                     'customer';
@@ -143,12 +142,10 @@ export default function SSOCallbackPage() {
                 const syncData = await response.json().catch(() => null);
 
                 // Determine redirect based on role
-                // Priority: backend role (from sync) > Clerk metadata > default to customer
                 const userRole = syncData?.role || role || 'customer';
                 const isNewUser = syncData?.is_new_user === true;
 
                 // For new users, clear any previous notification dismissal
-                // This ensures the notification prompt appears after sign-up
                 if (isNewUser && typeof localStorage !== 'undefined') {
                     localStorage.removeItem('notification_prompt_dismissed');
                 }
@@ -167,12 +164,10 @@ export default function SSOCallbackPage() {
 
             } catch (err) {
                 console.error('SSO callback error:', err);
-                setError('Something went wrong. Redirecting to home page...');
+                setError('Something went wrong during sign-in. Please try again.');
 
-                // On error, redirect to home after a short delay
-                setTimeout(() => {
-                    router.push('/');
-                }, 2000);
+                // On error, show persistent error with back to login link
+                setShowRegisterLink(true);
             }
         };
 
@@ -181,33 +176,38 @@ export default function SSOCallbackPage() {
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-[#0A0A0A]">
-            <div className="text-center space-y-4 max-w-md px-4">
+            <div className="text-center space-y-6 max-w-md px-6">
                 {error ? (
                     <>
                         <div className="flex justify-center">
-                            <div className="p-3 rounded-full bg-red-500/10">
+                            <div className="p-4 rounded-full bg-red-500/10 ring-1 ring-red-500/20">
                                 <AlertCircle className="w-10 h-10 text-red-400" />
                             </div>
                         </div>
-                        <div className="text-red-400 text-lg">{error}</div>
+
+                        <div className="space-y-2">
+                            <h2 className="text-xl font-semibold text-white">Sign-in Failed</h2>
+                            <p className="text-red-400/90 text-sm leading-relaxed">{error}</p>
+                        </div>
+
                         {showRegisterLink && (
-                            <div className="pt-4 space-y-3">
-                                <p className="text-white/50 text-sm">
-                                    You need to create an account first before using Google Sign-In.
+                            <div className="pt-2 space-y-3">
+                                <p className="text-white/40 text-xs">
+                                    You need to create an account with your email and phone number first. After that, you can use Google Sign-In.
                                 </p>
-                                <Link href="/register">
-                                    <Button className="bg-emerald-500 hover:bg-emerald-600 text-white">
+                                <Link href="/register" className="block">
+                                    <Button className="w-full h-12 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl shadow-lg shadow-emerald-500/20">
+                                        <UserPlus className="w-4 h-4 mr-2" />
                                         Create Account
                                     </Button>
                                 </Link>
-                                <div className="pt-2">
-                                    <Link
-                                        href="/login"
-                                        className="text-sm text-white/40 hover:text-white/60"
-                                    >
-                                        ← Back to Login
-                                    </Link>
-                                </div>
+                                <Link
+                                    href="/login"
+                                    className="flex items-center justify-center gap-1.5 text-sm text-white/40 hover:text-white/60 transition-colors py-2"
+                                >
+                                    <ArrowLeft className="w-3.5 h-3.5" />
+                                    Back to Sign In
+                                </Link>
                             </div>
                         )}
                     </>

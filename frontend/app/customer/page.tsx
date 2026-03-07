@@ -7,7 +7,7 @@ import Layout from '@/components/Layout';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { NotificationPermissionPrompt } from '@/components/NotificationPermissionPrompt';
-import { PushDebugButton } from '@/components/PushDebugButton';
+
 
 // Loading skeleton for vendor discovery
 function VendorDiscoverySkeleton() {
@@ -92,8 +92,7 @@ export default function CustomerDashboard() {
             {/* Notification permission prompt - shows after 30s */}
             <NotificationPermissionPrompt timing="immediate" />
 
-            {/* Temporary: Push debug button for testing */}
-            <PushDebugButton />
+
         </Layout>
     );
 }
