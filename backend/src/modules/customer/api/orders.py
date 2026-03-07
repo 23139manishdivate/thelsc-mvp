@@ -61,11 +61,14 @@ async def place_order(
     """Place a new order."""
     user = current["user"]
     
-    # Convert UUID to string if needed, but for Postgres UUIDType typically expects/handles UUID objects
-    # However, to be consistently safe with the optimized queries below, we use the object directly attributes
+    # SQLite stores UUIDs as String(36), so we must normalize Pydantic UUID objects
+    # to strings for comparison. Without this, `Vendor.id == UUID(...)` fails silently
+    # because Python `str != UUID` even when they represent the same value.
+    from src.shared.models import is_postgres
+    vendor_id = order_data.vendor_id if is_postgres else str(order_data.vendor_id)
     
     vendor_result = await db.execute(
-        select(Vendor).where(Vendor.id == order_data.vendor_id, Vendor.is_active == True)
+        select(Vendor).where(Vendor.id == vendor_id, Vendor.is_active == True)
     )
     vendor = vendor_result.scalar_one_or_none()
     
@@ -79,7 +82,7 @@ async def place_order(
     
     availability_result = await db.execute(
         select(VendorAvailability).where(
-            VendorAvailability.vendor_id == order_data.vendor_id,
+            VendorAvailability.vendor_id == vendor_id,
             VendorAvailability.date == today
         )
     )
@@ -137,7 +140,6 @@ async def place_order(
     # Handle DB-specific UUID requirements
     # SQLite uses String(36) for UUIDs, requiring string conversion
     # Postgres uses native UUID, requiring UUID objects
-    from src.shared.models import is_postgres
     if not is_postgres:
         query_ids = [str(items_id) for items_id in item_ids]
     else:
@@ -148,7 +150,7 @@ async def place_order(
         menu_items_result = await db.execute(
             select(MenuItem).where(
                 MenuItem.id.in_(query_ids),
-                MenuItem.vendor_id == order_data.vendor_id,
+                MenuItem.vendor_id == vendor_id,
                 MenuItem.is_available == True
             )
         )
@@ -160,13 +162,15 @@ async def place_order(
         raise HTTPException(status_code=500, detail=f"Database error while fetching items: {str(e)}")
     
     # Create lookup map for validation
-    menu_items_map = {item.id: item for item in menu_items}
+    # Normalize keys to strings for consistent lookup (avoids UUID vs string mismatch
+    # between SQLite string IDs and Pydantic UUID objects)
+    menu_items_map = {str(item.id): item for item in menu_items}
     
     total_amount = Decimal(0)
     order_items_data = []
     
     for item in order_data.items:
-        menu_item = menu_items_map.get(item.menu_item_id)
+        menu_item = menu_items_map.get(str(item.menu_item_id))
         
         if not menu_item:
             raise HTTPException(
