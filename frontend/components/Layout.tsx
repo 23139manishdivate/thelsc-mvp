@@ -238,7 +238,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             {/* Footer */}
             <footer className="border-t border-[hsl(var(--border))] mt-auto py-6">
                 <div className="container mx-auto px-4 text-center text-xs sm:text-sm text-[hsl(var(--muted-foreground))]">
-                    <p className="whitespace-nowrap">© 2025 TheLSC. Connecting you with local tiffin vendors.</p>
+                    <p className="whitespace-nowrap">© {new Date().getFullYear()} TheLSC. Connecting you with local tiffin vendors.</p>
                 </div>
             </footer>
 

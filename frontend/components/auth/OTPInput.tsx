@@ -165,10 +165,7 @@ export function OTPInput({
                 </p>
             )}
 
-            {/* Helper Text */}
-            <p className="text-center text-xs text-muted-foreground">
-                Enter the {length}-digit code sent to your email
-            </p>
+
         </div>
     );
 }

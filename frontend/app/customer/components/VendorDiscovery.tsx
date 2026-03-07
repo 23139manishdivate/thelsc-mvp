@@ -405,9 +405,11 @@ export default function VendorDiscovery() {
                         })}
 
                         {totalItems > 0 && (
-                            <div className="sticky bottom-0 bg-white dark:bg-[hsl(var(--muted))] p-4 border-t border-[hsl(var(--border))] -mx-6 -mb-6">
+                            <div className="sticky bottom-0 -mx-6 -mb-6 p-4 pt-5">
+                                {/* Fade gradient above button */}
+                                <div className="absolute inset-x-0 -top-6 h-6 bg-linear-to-t from-black/80 to-transparent pointer-events-none" />
                                 <Button
-                                    className="w-full"
+                                    className="w-full h-14 rounded-2xl backdrop-blur-xl bg-white/10 border border-white/20 shadow-[0_8px_32px_rgba(16,185,129,0.25)] hover:bg-white/15 hover:shadow-[0_8px_40px_rgba(16,185,129,0.35)] hover:border-white/30 transition-all duration-300 text-white font-semibold text-base active:scale-[0.98]"
                                     onClick={() => {
                                         setShowMenuModal(false);
                                         // Small delay to ensure modal close animation completes
@@ -416,7 +418,7 @@ export default function VendorDiscovery() {
                                         }, 100);
                                     }}
                                 >
-                                    <ShoppingCart className="w-4 h-4 mr-2" />
+                                    <ShoppingCart className="w-5 h-5 mr-2.5 text-[hsl(var(--primary))]" />
                                     Proceed to Order ({totalItems} items)
                                 </Button>
                             </div>
