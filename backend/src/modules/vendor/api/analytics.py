@@ -50,11 +50,12 @@ async def get_vendor_stats(
     cancelled_statuses = ('cancelled', 'cancelled_by_customer', 'cancelled_by_vendor')
     
     total_orders = len(orders)
-    valid_orders = [o for o in orders if o.status not in cancelled_statuses]
+    # Revenue should ONLY count delivered orders, not pending/accepted
+    delivered_orders = [o for o in orders if o.status == 'delivered']
     cancelled_orders = [o for o in orders if o.status in cancelled_statuses]
     
-    total_revenue = sum(o.total_amount for o in valid_orders)
-    avg_order_value = total_revenue / len(valid_orders) if valid_orders else 0
+    total_revenue = sum(o.total_amount for o in delivered_orders)
+    avg_order_value = total_revenue / len(delivered_orders) if delivered_orders else 0
     cancellation_rate = (len(cancelled_orders) / total_orders * 100) if total_orders else 0
 
     revenue_map = {}
@@ -63,7 +64,7 @@ async def get_vendor_stats(
         revenue_map[current.strftime("%Y-%m-%d")] = 0
         current += timedelta(days=1)
     
-    for o in valid_orders:
+    for o in delivered_orders:
         d_str = o.order_date.strftime("%Y-%m-%d")
         if d_str in revenue_map:
             revenue_map[d_str] += float(o.total_amount)
@@ -82,8 +83,9 @@ async def get_vendor_stats(
         for s, c in status_counts.items()
     ]
 
+    non_cancelled_orders = [o for o in orders if o.status not in cancelled_statuses]
     meal_counts = {}
-    for o in valid_orders:
+    for o in non_cancelled_orders:
         meal_counts[o.meal_type] = meal_counts.get(o.meal_type, 0) + 1
         
     meal_dist = [

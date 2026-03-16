@@ -11,7 +11,7 @@ from sqlalchemy.orm import selectinload
 from typing import List
 from uuid import UUID
 from decimal import Decimal
-from datetime import time
+from datetime import time, datetime
 
 from src.core.database import get_db
 from src.shared.models import User, Vendor, MenuItem, Order, OrderItem, VendorAvailability
@@ -78,33 +78,19 @@ async def place_order(
     if order_data.meal_type not in ['lunch', 'dinner']:
         raise HTTPException(status_code=400, detail="meal_type must be 'lunch' or 'dinner'")
     
-    today = get_ist_now().date()
+    current_time = get_ist_now()
+    current_time_only = current_time.time()
+    today = current_time.date()
     
-    availability_result = await db.execute(
-        select(VendorAvailability).where(
-            VendorAvailability.vendor_id == vendor_id,
-            VendorAvailability.date == today
-        )
-    )
-    availability = availability_result.scalar_one_or_none()
-    
-    if availability:
-        if order_data.meal_type == 'lunch' and not availability.lunch_available:
-            raise HTTPException(
-                status_code=400,
-                detail=f"{vendor.business_name} is not accepting lunch orders today. Please try again another day or contact the vendor."
-            )
-        if order_data.meal_type == 'dinner' and not availability.dinner_available:
-            raise HTTPException(
-                status_code=400,
-                detail=f"{vendor.business_name} is not accepting dinner orders today. Please try again another day or contact the vendor."
-            )
+    # Determine cutoff times for both meals
+    lunch_cutoff_str = vendor.lunch_cutoff_time
+    dinner_cutoff_str = vendor.dinner_cutoff_time
     
     cutoff_time_str = None
     if order_data.meal_type == 'lunch':
-        cutoff_time_str = vendor.lunch_cutoff_time
+        cutoff_time_str = lunch_cutoff_str
     elif order_data.meal_type == 'dinner':
-        cutoff_time_str = vendor.dinner_cutoff_time
+        cutoff_time_str = dinner_cutoff_str
     
     if not cutoff_time_str:
         raise HTTPException(
@@ -118,21 +104,73 @@ async def place_order(
     except (ValueError, AttributeError):
         raise HTTPException(status_code=500, detail="Invalid cutoff time format")
     
-    current_time = get_ist_now()
-    current_time_only = current_time.time()
+    # Determine the order date based on meal type and current time
+    # Logic: 
+    #   - For lunch: if before lunch cutoff → order is for today
+    #                if after lunch cutoff → check if dinner cutoff has passed too
+    #                if after dinner cutoff → order is for TOMORROW (next-day advance order)
+    #   - For dinner: if before dinner cutoff → order is for today
+    #                 if after dinner cutoff → reject (can't order dinner for next day, 
+    #                   but lunch for next day is allowed)
+    from datetime import timedelta as td
+    
+    order_date = today  # default to today
     
     if order_data.meal_type == 'lunch':
         if current_time_only >= cutoff_time:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Lunch orders must be placed before {cutoff_time_str}. Current time: {current_time_only.strftime('%H:%M')}. Please try again tomorrow after midnight."
-            )
+            # Lunch cutoff has passed for today
+            # Check if dinner cutoff has also passed → allow next-day lunch
+            if dinner_cutoff_str:
+                try:
+                    d_hour, d_minute = map(int, dinner_cutoff_str.split(':'))
+                    dinner_cutoff = time(d_hour, d_minute)
+                except (ValueError, AttributeError):
+                    dinner_cutoff = None
+                
+                if dinner_cutoff and current_time_only >= dinner_cutoff:
+                    # After dinner cutoff → this is a next-day lunch order
+                    order_date = today + td(days=1)
+                else:
+                    # Between lunch cutoff and dinner cutoff → lunch window closed, dinner still open
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Lunch orders must be placed before {cutoff_time_str}. Current time: {current_time_only.strftime('%H:%M')}. You can order lunch for tomorrow after the dinner cutoff ({dinner_cutoff_str})."
+                    )
+            else:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Lunch orders must be placed before {cutoff_time_str}. Current time: {current_time_only.strftime('%H:%M')}. Please try again tomorrow."
+                )
     elif order_data.meal_type == 'dinner':
         if current_time_only >= cutoff_time:
             raise HTTPException(
                 status_code=400,
                 detail=f"Dinner orders must be placed before {cutoff_time_str}. Current time: {current_time_only.strftime('%H:%M')}. Ordering window has closed for today."
             )
+    
+    # Check availability for the TARGET order date (could be today or tomorrow)
+    availability_result = await db.execute(
+        select(VendorAvailability).where(
+            VendorAvailability.vendor_id == vendor_id,
+            VendorAvailability.date == order_date
+        )
+    )
+    availability = availability_result.scalar_one_or_none()
+    
+    target_label = "today" if order_date == today else "tomorrow"
+    
+    if availability:
+        if order_data.meal_type == 'lunch' and not availability.lunch_available:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{vendor.business_name} is not accepting lunch orders for {target_label}. Please try again another day or contact the vendor."
+            )
+        if order_data.meal_type == 'dinner' and not availability.dinner_available:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{vendor.business_name} is not accepting dinner orders for {target_label}. Please try again another day or contact the vendor."
+            )
+
     
     # Batch fetch menu items to avoid N+1 queries
     item_ids = [item.menu_item_id for item in order_data.items]
@@ -197,7 +235,9 @@ async def place_order(
         status='pending',
         total_amount=total_amount,
         meal_type=order_data.meal_type,
-        customer_address=delivery_address
+        customer_address=delivery_address,
+        # Use the computed order_date (could be today or tomorrow for next-day lunch orders)
+        order_date=datetime.combine(order_date, time(0, 0)) if order_date != today else get_ist_now()
     )
     db.add(order)
     await db.flush()
@@ -313,6 +353,12 @@ async def cancel_order(
     
     if order.status == 'delivered':
         raise HTTPException(status_code=400, detail="Cannot cancel delivered order")
+    
+    if order.status == 'accepted':
+        raise HTTPException(
+            status_code=400, 
+            detail="Cannot cancel an order that has already been accepted by the vendor. Please contact the vendor directly."
+        )
     
     if order.status in ('cancelled', 'cancelled_by_customer', 'cancelled_by_vendor'):
         raise HTTPException(status_code=400, detail="Order is already cancelled")

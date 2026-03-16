@@ -90,7 +90,23 @@ app = FastAPI(
 # CORS middleware
 allowed_origins_str = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
 allowed_origins = [origin.strip() for origin in allowed_origins_str.split(",")]
-cors_origins = allowed_origins
+
+# Automatically include www/non-www variants of production domains
+# This prevents CORS preflight errors when users access via www.thelsc.in vs thelsc.in
+expanded_origins = set(allowed_origins)
+for origin in allowed_origins:
+    if origin == "*":
+        continue
+    if "://www." in origin:
+        # Also allow the non-www variant
+        expanded_origins.add(origin.replace("://www.", "://"))
+    elif "://" in origin and "://www." not in origin and "localhost" not in origin and "127.0.0.1" not in origin:
+        # Also allow the www variant
+        scheme_rest = origin.split("://", 1)
+        if len(scheme_rest) == 2:
+            expanded_origins.add(f"{scheme_rest[0]}://www.{scheme_rest[1]}")
+
+cors_origins = list(expanded_origins)
 
 if not IS_PRODUCTION:
     cors_origins = ["*"]
