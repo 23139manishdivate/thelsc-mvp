@@ -35,11 +35,10 @@ export default function Billing() {
     };
 
     const calculateStats = (ordersData: Order[]) => {
-        // Exclude all cancellation statuses
-        const cancelledStatuses = ['cancelled', 'cancelled_by_customer', 'cancelled_by_vendor'];
-        const validOrders = ordersData.filter(o => !cancelledStatuses.includes(o.status));
-        const totalRevenue = validOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
-        const totalOrders = validOrders.length;
+        // Revenue should ONLY count delivered orders
+        const deliveredOrders = ordersData.filter(o => o.status === 'delivered');
+        const totalRevenue = deliveredOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+        const totalOrders = deliveredOrders.length;
         const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
 
         setStats({

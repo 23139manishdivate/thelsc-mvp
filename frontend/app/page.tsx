@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { UtensilsCrossed, ChefHat, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Footer1 } from '@/components/Footer1';
@@ -8,6 +9,8 @@ import { CTA1 } from '@/components/CTA1';
 import { Header1 } from '@/components/Header1';
 import dynamic from 'next/dynamic';
 import { StructuredData } from '@/components/StructuredData';
+import { useAuth } from '@/contexts/AuthContext';
+import { useEffect } from 'react';
 
 const BentoGrid = dynamic(() => import('@/components/BentoGrid').then((mod) => mod.BentoGrid), {
   ssr: true,
@@ -15,7 +18,17 @@ const BentoGrid = dynamic(() => import('@/components/BentoGrid').then((mod) => m
 
 export default function Home() {
   const t = useTranslations();
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://your-domain.com';
+  const router = useRouter();
+  const { isAuthenticated, role, isLoading } = useAuth();
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://thelsc.in';
+
+  // Redirect logged-in users directly to their dashboard
+  // This ensures the PWA and browser both open the correct dashboard
+  useEffect(() => {
+    if (!isLoading && isAuthenticated && role) {
+      router.replace(role === 'vendor' ? '/vendor' : '/customer');
+    }
+  }, [isAuthenticated, role, isLoading, router]);
 
   // Structured data for SEO (JSON-LD)
   const structuredData = {

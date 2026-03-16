@@ -10,7 +10,112 @@ import Input from '@/components/ui/input';
 import Modal from '@/components/ui/modal';
 import { useCart } from '@/contexts/CartContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { MapPin, Star, ShoppingCart, Plus, Minus, Lock, Unlock } from 'lucide-react';
+import { MapPin, Star, ShoppingCart, Plus, Minus, Lock, Unlock, Sun, Moon } from 'lucide-react';
+
+/**
+ * Get current IST time as a Date object
+ */
+function getISTNow(): Date {
+    const now = new Date();
+    const utcTime = now.getTime() + (now.getTimezoneOffset() * 60 * 1000);
+    const istOffset = 5.5 * 60 * 60 * 1000;
+    return new Date(utcTime + istOffset);
+}
+
+/**
+ * Calculate time remaining until a cutoff time (HH:MM format)
+ * Returns { hours, minutes, seconds, isPast } 
+ */
+function getTimeUntilCutoff(cutoffTimeStr: string): { hours: number; minutes: number; seconds: number; isPast: boolean; totalSeconds: number } {
+    const istNow = getISTNow();
+    const [cutoffHour, cutoffMinute] = cutoffTimeStr.split(':').map(Number);
+    
+    // Create cutoff datetime for today in IST
+    const cutoffDate = new Date(istNow);
+    cutoffDate.setHours(cutoffHour, cutoffMinute, 0, 0);
+    
+    const diffMs = cutoffDate.getTime() - istNow.getTime();
+    
+    if (diffMs <= 0) {
+        return { hours: 0, minutes: 0, seconds: 0, isPast: true, totalSeconds: 0 };
+    }
+    
+    const totalSeconds = Math.floor(diffMs / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    
+    return { hours, minutes, seconds, isPast: false, totalSeconds };
+}
+
+/**
+ * Real-time countdown timer component for meal cutoff times
+ */
+function CutoffTimer({ lunchCutoff, dinnerCutoff }: { lunchCutoff?: string; dinnerCutoff?: string }) {
+    const [, setTick] = useState(0);
+    
+    // Re-render every second for live countdown
+    useEffect(() => {
+        const interval = setInterval(() => setTick(t => t + 1), 1000);
+        return () => clearInterval(interval);
+    }, []);
+    
+    if (!lunchCutoff && !dinnerCutoff) return null;
+    
+    const lunchTime = lunchCutoff ? getTimeUntilCutoff(lunchCutoff) : null;
+    const dinnerTime = dinnerCutoff ? getTimeUntilCutoff(dinnerCutoff) : null;
+    
+    const formatTime = (h: number, m: number, s: number) => {
+        if (h > 0) return `${h}h ${m}m`;
+        if (m > 0) return `${m}m ${s}s`;
+        return `${s}s`;
+    };
+    
+    const isUrgent = (totalSeconds: number) => totalSeconds > 0 && totalSeconds < 1800; // < 30 min
+    
+    return (
+        <div className="flex flex-wrap gap-2 mt-2">
+            {lunchTime && (
+                <div className={`flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg border transition-colors ${
+                    lunchTime.isPast 
+                        ? 'bg-red-500/10 text-red-500 border-red-500/20' 
+                        : isUrgent(lunchTime.totalSeconds)
+                            ? 'bg-amber-500/10 text-amber-600 border-amber-500/20 animate-pulse'
+                            : 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                }`}>
+                    <Sun className="w-3.5 h-3.5" />
+                    <span>Lunch:</span>
+                    {lunchTime.isPast ? (
+                        <span className="font-semibold">Closed</span>
+                    ) : (
+                        <span className="font-mono font-semibold tabular-nums">
+                            {formatTime(lunchTime.hours, lunchTime.minutes, lunchTime.seconds)}
+                        </span>
+                    )}
+                </div>
+            )}
+            {dinnerTime && (
+                <div className={`flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg border transition-colors ${
+                    dinnerTime.isPast 
+                        ? 'bg-red-500/10 text-red-500 border-red-500/20' 
+                        : isUrgent(dinnerTime.totalSeconds)
+                            ? 'bg-amber-500/10 text-amber-600 border-amber-500/20 animate-pulse'
+                            : 'bg-indigo-500/10 text-indigo-600 border-indigo-500/20'
+                }`}>
+                    <Moon className="w-3.5 h-3.5" />
+                    <span>Dinner:</span>
+                    {dinnerTime.isPast ? (
+                        <span className="font-semibold">Closed</span>
+                    ) : (
+                        <span className="font-mono font-semibold tabular-nums">
+                            {formatTime(dinnerTime.hours, dinnerTime.minutes, dinnerTime.seconds)}
+                        </span>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
 
 export default function VendorDiscovery() {
     const router = useRouter();
@@ -177,6 +282,11 @@ export default function VendorDiscovery() {
                                         <MapPin className="w-4 h-4 shrink-0" />
                                         <span className="wrap-break-word">{defaultVendor.address || 'Address not set'}</span>
                                     </p>
+                                    {/* Real-time cutoff countdown timers */}
+                                    <CutoffTimer 
+                                        lunchCutoff={defaultVendor.lunch_cutoff_time} 
+                                        dinnerCutoff={defaultVendor.dinner_cutoff_time} 
+                                    />
                                 </div>
                                 <Button
                                     onClick={() => handleViewMenu(defaultVendor)}
@@ -290,6 +400,11 @@ export default function VendorDiscovery() {
                                         <p className="font-medium mb-1">Service Areas:</p>
                                         <p>{vendor.service_areas.join(', ') || 'None'}</p>
                                     </div>
+                                    {/* Real-time cutoff countdown timers */}
+                                    <CutoffTimer 
+                                        lunchCutoff={vendor.lunch_cutoff_time} 
+                                        dinnerCutoff={vendor.dinner_cutoff_time} 
+                                    />
                                 </CardContent>
                                 <CardFooter>
                                     <div className="flex items-center gap-3 w-full">

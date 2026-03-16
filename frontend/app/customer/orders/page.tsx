@@ -39,7 +39,7 @@ import { useCart } from '@/contexts/CartContext';
 import { toISTDateString, toISTTimeString, getISTDateString, getISTDateWithOffset } from '@/lib/dateUtils';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
-import { format, isToday, isYesterday } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // --- Types ---
@@ -697,9 +697,9 @@ export default function OrdersPage() {
                                         <div className="flex items-center gap-4">
                                             <div className="h-px flex-1 bg-border/40" />
                                             <span className="text-xs font-medium uppercase tracking-widest text-muted-foreground bg-muted/30 px-3 py-1 rounded-full border border-border/40 shadow-sm">
-                                                {isToday(new Date(dateLabel)) ? 'Today' :
-                                                    isYesterday(new Date(dateLabel)) ? 'Yesterday' :
-                                                        format(new Date(dateLabel), 'EEEE, MMMM d')}
+                                                {dateLabel === getISTDateString() ? 'Today' :
+                                                    dateLabel === getISTDateWithOffset(-1) ? 'Yesterday' :
+                                                        format(parseISO(dateLabel), 'EEEE, MMMM d')}
                                             </span>
                                             <div className="h-px flex-1 bg-border/40" />
                                         </div>
@@ -710,6 +710,7 @@ export default function OrdersPage() {
                                             const statusKey = order.status || 'pending';
                                             const config = statusConfig[statusKey] || statusConfig.pending;
                                             const isActive = ['pending', 'accepted'].includes(order.status);
+                                            const canCancel = order.status === 'pending'; // Only pending orders can be cancelled
                                             const isExpanded = expandedOrderId === order.id;
 
                                             return (
@@ -875,7 +876,7 @@ export default function OrdersPage() {
                                                                                             Reorder
                                                                                         </Button>
                                                                                     )}
-                                                                                    {isActive && (
+                                                                                    {canCancel && (
                                                                                         <Button
                                                                                             size="sm"
                                                                                             variant="outline"
@@ -896,7 +897,7 @@ export default function OrdersPage() {
                                                             </div>
 
                                                             {/* Desktop Footer Actions */}
-                                                            {isActive && (
+                                                            {canCancel && (
                                                                 <div className="hidden sm:flex justify-end mt-4 pt-4 border-t border-border/30">
                                                                     <button
                                                                         onClick={() => {
