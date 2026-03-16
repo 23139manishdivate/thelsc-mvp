@@ -35,7 +35,7 @@
             "titleHighlight": "Tiffin Vendors",
             "description": "Discover delicious home-cooked meals delivered daily from trusted local vendors. Fresh, affordable, and convenient.",
             "orderAsCustomer": "Order as Customer",
-            "registerAsVendor": "Register as Vendor"
+            "registerAsVendor": "Login as Vendor"
         },
         "features": {
             "title": "Why Choose TheLSC?",

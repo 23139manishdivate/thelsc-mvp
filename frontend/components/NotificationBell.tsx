@@ -1,7 +1,8 @@
 "use client"
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
+import { motion, AnimatePresence, PanInfo } from 'framer-motion'
 import {
     Bell,
     CheckCheck,
@@ -116,6 +117,7 @@ export function NotificationBell() {
     } = useNotifications()
 
     const [isOpen, setIsOpen] = useState(false)
+    const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set())
 
     // Fetch full list when dropdown opens
     useEffect(() => {
@@ -124,8 +126,11 @@ export function NotificationBell() {
         }
     }, [isOpen, fetchNotifications])
 
-    const handleMarkAsRead = async (id: string) => {
-        await markAsRead(id)
+    const handleOpenChange = (open: boolean) => {
+        setIsOpen(open)
+        if (open) {
+            setDismissedIds(new Set())
+        }
     }
 
     const handleNotificationClick = async (notification: Notification) => {
@@ -161,8 +166,22 @@ export function NotificationBell() {
         await markAllAsRead()
     }
 
+    // Swipe-to-clear handler
+    const SWIPE_THRESHOLD = 100 // px threshold to trigger dismiss
+
+    const handleDragEnd = useCallback(async (notification: Notification, _event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+        if (Math.abs(info.offset.x) > SWIPE_THRESHOLD && !notification.is_read) {
+            // Swiped far enough — mark as read with animation
+            setDismissedIds(prev => new Set(prev).add(notification.id))
+            // Small delay to allow exit animation
+            setTimeout(() => {
+                markAsRead(notification.id)
+            }, 300)
+        }
+    }, [markAsRead])
+
     return (
-        <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
+        <DropdownMenu open={isOpen} onOpenChange={handleOpenChange}>
             <DropdownMenuTrigger asChild>
                 <div className="relative inline-block">
                     <Button variant="ghost" className="p-2 h-12 w-12 rounded-full relative">
@@ -217,72 +236,88 @@ export function NotificationBell() {
                         </div>
                     ) : (
                         <div className="divide-y divide-[hsl(var(--border))]">
-                            {notifications.map((notification) => (
-                                <div
-                                    key={notification.id}
-                                    className={`group relative px-4 py-3 cursor-pointer transition-all duration-200 ${!notification.is_read
-                                        ? 'bg-[hsl(var(--primary))]/5 hover:bg-[hsl(var(--primary))]/10 border-l-4 border-l-[hsl(var(--primary))]'
-                                        : 'hover:bg-[hsl(var(--muted))]/30'
-                                        }`}
-                                    onClick={() => handleNotificationClick(notification)}
-                                >
-                                    <div className="flex items-start gap-3">
-                                        {/* Icon */}
-                                        <div className="shrink-0 mt-0.5">
-                                            {getNotificationIcon(notification.type, notification.is_critical)}
-                                        </div>
-
-                                        {/* Content */}
-                                        <div className="flex-1 min-w-0">
-                                            {notification.title && (
-                                                <p className={`text-sm font-semibold mb-1 ${!notification.is_read
-                                                    ? 'text-[hsl(var(--foreground))]'
-                                                    : 'text-[hsl(var(--foreground))]/80'
-                                                    }`}>
-                                                    {notification.title}
-                                                </p>
+                            <AnimatePresence mode="popLayout">
+                                {notifications
+                                    .filter(n => !dismissedIds.has(n.id))
+                                    .map((notification) => (
+                                        <motion.div
+                                            key={notification.id}
+                                            layout
+                                            initial={{ opacity: 1, x: 0 }}
+                                            exit={{ opacity: 0, x: -200, height: 0, marginTop: 0, marginBottom: 0, paddingTop: 0, paddingBottom: 0 }}
+                                            transition={{ duration: 0.25, ease: 'easeOut' }}
+                                            className="relative overflow-hidden"
+                                        >
+                                            {/* Swipe background indicator */}
+                                            {!notification.is_read && (
+                                                <div className="absolute inset-0 flex items-center justify-end px-4 bg-emerald-500/20">
+                                                    <div className="flex items-center gap-1.5 text-emerald-600">
+                                                        <CheckCheck className="h-4 w-4" />
+                                                        <span className="text-xs font-semibold">Mark read</span>
+                                                    </div>
+                                                </div>
                                             )}
-                                            <p className={`text-sm leading-relaxed ${!notification.is_read
-                                                ? 'text-[hsl(var(--foreground))] font-medium'
-                                                : 'text-[hsl(var(--foreground))]/70'
-                                                }`}>
-                                                {notification.message}
-                                            </p>
-                                            <div className="flex items-center gap-2 mt-2">
-                                                <span className={`text-xs font-medium ${!notification.is_read
-                                                    ? 'text-[hsl(var(--primary))]'
-                                                    : 'text-[hsl(var(--muted-foreground))]'
-                                                    }`}>
-                                                    {formatRelativeTime(notification.created_at)}
-                                                </span>
-                                                {notification.is_critical && (
-                                                    <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-[hsl(var(--destructive))]/20 text-[hsl(var(--destructive))]">
-                                                        Critical
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </div>
 
-                                        {/* Unread Indicator */}
-                                        {!notification.is_read && (
-                                            <div className="shrink-0 mt-1 flex flex-col gap-2 relative">
-                                                <span className="h-2.5 w-2.5 rounded-full bg-[hsl(var(--primary))] block self-end"></span>
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    className="h-6 px-2 text-[10px] hover:bg-[hsl(var(--primary))]/20 z-10"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        handleMarkAsRead(notification.id);
-                                                    }}
-                                                >
-                                                    Mark read
-                                                </Button>
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            ))}
+                                            <motion.div
+                                                drag={!notification.is_read ? "x" : false}
+                                                dragConstraints={{ left: -150, right: 0 }}
+                                                dragElastic={0.1}
+                                                onDragEnd={(_event, info) => handleDragEnd(notification, _event, info)}
+                                                style={{ touchAction: 'pan-y' }}
+                                                className={`relative px-4 py-3 cursor-pointer transition-colors duration-200 bg-[hsl(var(--card))] ${!notification.is_read
+                                                    ? 'bg-[hsl(var(--primary))]/5 hover:bg-[hsl(var(--primary))]/10 border-l-4 border-l-[hsl(var(--primary))]'
+                                                    : 'hover:bg-[hsl(var(--muted))]/30'
+                                                    }`}
+                                                onClick={() => handleNotificationClick(notification)}
+                                            >
+                                                <div className="flex items-start gap-3">
+                                                    {/* Icon */}
+                                                    <div className="shrink-0 mt-0.5">
+                                                        {getNotificationIcon(notification.type, notification.is_critical)}
+                                                    </div>
+
+                                                    {/* Content */}
+                                                    <div className="flex-1 min-w-0">
+                                                        {notification.title && (
+                                                            <p className={`text-sm font-semibold mb-1 ${!notification.is_read
+                                                                ? 'text-[hsl(var(--foreground))]'
+                                                                : 'text-[hsl(var(--foreground))]/80'
+                                                                }`}>
+                                                                {notification.title}
+                                                            </p>
+                                                        )}
+                                                        <p className={`text-sm leading-relaxed ${!notification.is_read
+                                                            ? 'text-[hsl(var(--foreground))] font-medium'
+                                                            : 'text-[hsl(var(--foreground))]/70'
+                                                            }`}>
+                                                            {notification.message}
+                                                        </p>
+                                                        <div className="flex items-center gap-2 mt-2">
+                                                            <span className={`text-xs font-medium ${!notification.is_read
+                                                                ? 'text-[hsl(var(--primary))]'
+                                                                : 'text-[hsl(var(--muted-foreground))]'
+                                                                }`}>
+                                                                {formatRelativeTime(notification.created_at)}
+                                                            </span>
+                                                            {notification.is_critical && (
+                                                                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-[hsl(var(--destructive))]/20 text-[hsl(var(--destructive))]">
+                                                                    Critical
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Unread Indicator */}
+                                                    {!notification.is_read && (
+                                                        <div className="shrink-0 mt-1">
+                                                            <span className="h-2.5 w-2.5 rounded-full bg-[hsl(var(--primary))] block"></span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </motion.div>
+                                        </motion.div>
+                                    ))}
+                            </AnimatePresence>
                         </div>
                     )}
                 </div>
