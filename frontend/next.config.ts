@@ -39,6 +39,21 @@ const nextConfig: NextConfig = {
   
   // Powered by header (optional, remove for production)
   poweredByHeader: false,
+
+  // ===== CORS / DOMAIN CANONICALIZATION =====
+  // Redirect www.thelsc.in → thelsc.in to prevent cross-origin preflight errors.
+  // When users access from www.thelsc.in, Clerk auth endpoints at thelsc.in cause
+  // preflight CORS failures because redirects are not allowed for OPTIONS requests.
+  async redirects() {
+    return [
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'www.thelsc.in' }],
+        destination: 'https://thelsc.in/:path*',
+        permanent: true, // 308 permanent redirect
+      },
+    ];
+  },
 };
 
 // Custom PWA implementation is used instead of next-pwa
