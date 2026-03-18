@@ -40,20 +40,15 @@ const nextConfig: NextConfig = {
   // Powered by header (optional, remove for production)
   poweredByHeader: false,
 
-  // ===== CORS / DOMAIN CANONICALIZATION =====
-  // Redirect www.thelsc.in → thelsc.in to prevent cross-origin preflight errors.
-  // When users access from www.thelsc.in, Clerk auth endpoints at thelsc.in cause
-  // preflight CORS failures because redirects are not allowed for OPTIONS requests.
-  async redirects() {
-    return [
-      {
-        source: '/:path*',
-        has: [{ type: 'host', value: 'www.thelsc.in' }],
-        destination: 'https://thelsc.in/:path*',
-        permanent: true, // 308 permanent redirect
-      },
-    ];
-  },
+  // ===== DOMAIN CANONICALIZATION =====
+  // Domain canonicalization (www ↔ non-www) is handled by Vercel's domain
+  // configuration in the dashboard. The primary domain is www.thelsc.in,
+  // so Vercel automatically redirects thelsc.in → www.thelsc.in at the edge.
+  //
+  // ⚠️  DO NOT add a redirects() rule here to redirect www → non-www (or vice versa).
+  //     This conflicts with Vercel's edge-level redirect and creates an infinite
+  //     redirect loop (ERR_TOO_MANY_REDIRECTS), taking the entire site down.
+  //     See: commit 6b1839f for the original issue.
 };
 
 // Custom PWA implementation is used instead of next-pwa
