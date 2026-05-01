@@ -519,6 +519,31 @@ async def handle_customer_message(
     # POST-ONBOARDING FLOWS
     # ====================================================================
 
+    # --- Handle address collection (redirected from order confirmation) ---
+    if conversation.customer_state == "awaiting_address":
+        address_text = (inbound.text_body or "").strip()
+        if len(address_text) >= 5:
+            user, profile = await _ensure_user_and_profile(
+                db, customer_mapping=customer_mapping, phone_number=inbound.from_phone,
+            )
+            profile.current_address = address_text
+            conversation.customer_state = "ready"
+
+            # If there was a pending order context, tell them to re-select
+            intents.append(
+                OutboundMessageIntent(
+                    text_body=f"Address saved: {address_text}\n\nPlease select your item from the menu again to place your order."
+                )
+            )
+            return intents
+        else:
+            intents.append(
+                OutboundMessageIntent(
+                    text_body="That address seems too short. Please send your full delivery address (e.g., 'Tower B, Apt 4, Near Mall, Pune 411001')."
+                )
+            )
+            return intents
+
     if detected_intent == "show_menu":
         vendor_id = customer_mapping.default_vendor_id or conversation.vendor_id
         if not vendor_id:
@@ -555,36 +580,73 @@ async def handle_customer_message(
 
     if detected_intent == "my_bill":
         from src.shared.timezone import get_ist_now as _get_ist_now
+        from sqlalchemy.orm import selectinload
 
         today = _get_ist_now().date()
 
-        # Today's delivered orders
+        # ── Today's delivered orders (with vendor info) ──
         today_orders_result = await db.execute(
-            select(Order).where(
+            select(Order)
+            .where(
                 Order.customer_id == customer_mapping.user_id,
                 Order.status == "delivered",
                 func.date(Order.order_date) == today,
-            ).order_by(Order.order_date.asc())
+            )
+            .options(selectinload(Order.vendor))
+            .order_by(Order.order_date.asc())
         )
         today_orders = today_orders_result.scalars().all()
         today_total = sum(order.total_amount or Decimal("0") for order in today_orders)
-        today_lines = [
-            f"  {order.meal_type.title()} — Rs {order.total_amount}"
-            for order in today_orders
-        ]
-        today_section = "\n".join(today_lines) if today_lines else "  No delivered orders today."
 
-        # All-time total
-        all_time_total = await _current_bill_total(db, customer_mapping.user_id, customer_mapping.default_vendor_id)
+        # Per-vendor breakdown for today
+        today_vendor_totals: dict[str, dict] = {}
+        for order in today_orders:
+            vid = str(order.vendor_id)
+            if vid not in today_vendor_totals:
+                vendor_name = order.vendor.business_name if order.vendor else "Unknown"
+                today_vendor_totals[vid] = {"name": vendor_name, "total": Decimal("0"), "count": 0}
+            today_vendor_totals[vid]["total"] += order.total_amount or Decimal("0")
+            today_vendor_totals[vid]["count"] += 1
 
-        # All-time count
-        count_result = await db.execute(
-            select(func.count(Order.id)).where(
+        if today_vendor_totals:
+            today_lines = [
+                f"  {data['name']}: {data['count']} order(s) — Rs {data['total']}"
+                for data in today_vendor_totals.values()
+            ]
+            today_section = "\n".join(today_lines)
+        else:
+            today_section = "  No delivered orders today."
+
+        # ── All-time delivered orders (per-vendor breakdown) ──
+        all_orders_result = await db.execute(
+            select(Order)
+            .where(
                 Order.customer_id == customer_mapping.user_id,
                 Order.status == "delivered",
             )
+            .options(selectinload(Order.vendor))
         )
-        order_count = count_result.scalar() or 0
+        all_orders = all_orders_result.scalars().all()
+        all_time_total = sum(order.total_amount or Decimal("0") for order in all_orders)
+        all_time_count = len(all_orders)
+
+        all_vendor_totals: dict[str, dict] = {}
+        for order in all_orders:
+            vid = str(order.vendor_id)
+            if vid not in all_vendor_totals:
+                vendor_name = order.vendor.business_name if order.vendor else "Unknown"
+                all_vendor_totals[vid] = {"name": vendor_name, "total": Decimal("0"), "count": 0}
+            all_vendor_totals[vid]["total"] += order.total_amount or Decimal("0")
+            all_vendor_totals[vid]["count"] += 1
+
+        if all_vendor_totals:
+            all_time_lines = [
+                f"  {data['name']}: {data['count']} order(s) — Rs {data['total']}"
+                for data in all_vendor_totals.values()
+            ]
+            all_time_section = "\n".join(all_time_lines)
+        else:
+            all_time_section = "  No orders yet."
 
         conversation.customer_state = "ready"
         intents.append(
@@ -593,7 +655,7 @@ async def handle_customer_message(
                     f"📊 Your bill summary:\n\n"
                     f"Today's orders:\n{today_section}\n"
                     f"Today's total: Rs {today_total}\n\n"
-                    f"All time: {order_count} delivered orders\n"
+                    f"All time ({all_time_count} orders):\n{all_time_section}\n"
                     f"Running total: Rs {all_time_total}"
                 )
             )
