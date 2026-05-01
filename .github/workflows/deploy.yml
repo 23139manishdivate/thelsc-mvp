@@ -14,23 +14,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       
-      # Setup Python (for testing if needed, though zip deploy handles dependencies on server)
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           
-      # Create ZIP file of the backend directory
+      # Install dependencies into the virtual environment that Azure expects
+      - name: Install dependencies
+        run: |
+          cd backend
+          python -m venv antenv
+          source antenv/bin/activate
+          pip install --upgrade pip
+          pip install -r requirements.txt
+          
+      # Create ZIP file of the backend directory including the virtual env
       - name: Zip Backend
         run: |
           cd backend
-          zip -r ../backend.zip . -x ".venv/*" -x "venv/*" -x "__pycache__/*" -x "*.db" -x "*.db-shm" -x "*.db-wal" -x ".env"
+          zip -r ../backend.zip . -x ".venv/*" -x "venv/*" -x "*.db" -x "*.db-shm" -x "*.db-wal" -x ".env" -x "tests/*" -x "*.pyc" -x "*/__pycache__/*"
           cd ..
+          echo "Zip size:"
+          ls -lh backend.zip
           
       # Deploy using Azure WebApps Action
       - name: Deploy to Azure Web App
         uses: azure/webapps-deploy@v3
         with:
-          app-name: 'thelsc-backend-api'  # Your App Name
+          app-name: 'thelsc-backend-api'
           publish-profile: ${{ secrets.AZURE_PUBLISH_PROFILE }} 
           package: './backend.zip'
