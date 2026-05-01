@@ -303,7 +303,26 @@ async def _notify_vendor_new_order(
     )
     vendor_wa = vendor_profile_result.scalar_one_or_none()
     if not vendor_wa:
-        return []
+        from src.shared.models import User, is_postgres
+        import uuid
+        user_result = await db.execute(select(User).where(User.id == vendor.user_id))
+        v_user = user_result.scalar_one_or_none()
+        if v_user and v_user.phone:
+            clean_phone = v_user.phone.lstrip("+")
+            if len(clean_phone) == 10:
+                clean_phone = f"91{clean_phone}"
+            
+            vendor_wa = WhatsAppVendorProfile(
+                id=str(uuid.uuid4()) if not is_postgres else uuid.uuid4(),
+                vendor_id=vendor.id,
+                phone_number=clean_phone,
+                business_name_override=vendor.business_name,
+                is_active=True
+            )
+            db.add(vendor_wa)
+            await db.flush()
+        else:
+            return []
 
     # Look up the vendor's conversation
     from src.modules.whatsapp.services.state_manager import get_or_create_conversation

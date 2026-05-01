@@ -12,8 +12,8 @@ from src.shared.timezone import get_ist_now
 
 VENDOR_VALID_TRANSITIONS = {
     "pending": {"accepted", "rejected", "cancelled_by_vendor"},
-    "accepted": {"preparing", "cancelled_by_vendor"},
-    "preparing": {"dispatched", "cancelled_by_vendor"},
+    "accepted": {"preparing", "dispatched", "delivered", "cancelled_by_vendor"},
+    "preparing": {"dispatched", "delivered", "cancelled_by_vendor"},
     "dispatched": {"delivered", "failed_delivery"},
 }
 

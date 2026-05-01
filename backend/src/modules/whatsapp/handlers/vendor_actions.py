@@ -40,12 +40,9 @@ async def _build_vendor_status_summary(db: AsyncSession, vendor_id: str) -> str:
     )
     counts = {row[0]: row[1] for row in result.all()}
     total = sum(counts.values())
-    return (
         f"📋 Today's queue ({total} orders):\n"
         f"⏳ Pending: {counts.get('pending', 0)}\n"
         f"✅ Accepted: {counts.get('accepted', 0)}\n"
-        f"🍳 Preparing: {counts.get('preparing', 0)}\n"
-        f"🚗 Dispatched: {counts.get('dispatched', 0)}\n"
         f"✅ Delivered: {counts.get('delivered', 0)}"
     )
 
@@ -58,7 +55,7 @@ async def _build_vendor_detailed_orders(db: AsyncSession, vendor_id: str) -> str
         .where(
             Order.vendor_id == vendor_id,
             func.date(Order.order_date) == today,
-            Order.status.in_(["pending", "accepted", "preparing", "dispatched"]),
+            Order.status.in_(["pending", "accepted"]),
         )
         .order_by(Order.status, Order.order_date.asc())
     )
@@ -70,8 +67,6 @@ async def _build_vendor_detailed_orders(db: AsyncSession, vendor_id: str) -> str
     status_emoji = {
         "pending": "⏳",
         "accepted": "✅",
-        "preparing": "🍳",
-        "dispatched": "🚗",
     }
 
     lines = [f"📦 Active orders for today ({len(orders)}):"]
@@ -125,8 +120,7 @@ async def _build_vendor_greeting(db: AsyncSession, vendor_id: str) -> str:
         "• STATUS — live order snapshot\n"
         "• ORDERS — detailed active order list\n"
         "• ACCEPT ALL — accept all pending\n"
-        "• DISPATCH — dispatch all preparing\n"
-        "• DELIVER ALL — mark all dispatched as delivered\n"
+        "• DELIVER ALL — mark all accepted as delivered\n"
         "• BILL — today's revenue summary\n"
         "• HELP — see all commands"
     )
@@ -204,13 +198,8 @@ def _vendor_order_buttons(order: Order) -> list[dict]:
             {"id": f"vendor_order_prompt:rejected:{order.id}", "title": "Reject"},
         ]
     if order.status == "accepted":
-        return [{"id": f"vendor_order:preparing:{order.id}", "title": "Preparing"}]
-    if order.status == "preparing":
-        return [{"id": f"vendor_order:dispatched:{order.id}", "title": "Dispatch"}]
-    if order.status == "dispatched":
         return [
-            {"id": f"vendor_order:delivered:{order.id}", "title": "Delivered"},
-            {"id": f"vendor_order_prompt:failed_delivery:{order.id}", "title": "Delivery Failed"},
+            {"id": f"vendor_order:delivered:{order.id}", "title": "Deliver"},
         ]
     return []
 
@@ -222,7 +211,7 @@ async def _build_next_vendor_action(db: AsyncSession, vendor_id: str) -> list[Ou
         .where(
             Order.vendor_id == vendor_id,
             func.date(Order.order_date) == today,
-            Order.status.in_(["pending", "accepted", "preparing", "dispatched"]),
+            Order.status.in_(["pending", "accepted"]),
         )
         .order_by(Order.order_date.asc())
     )
@@ -337,19 +326,19 @@ async def _deliver_all_dispatched_orders(
     vendor: Vendor,
     vendor_profile: WhatsAppVendorProfile,
 ) -> list[OutboundMessageIntent]:
-    """Mark all dispatched orders as delivered for today, notify each customer."""
+    """Mark all accepted orders as delivered for today, notify each customer."""
     today = get_ist_now().date()
     result = await db.execute(
         select(Order).where(
             Order.vendor_id == vendor.id,
             func.date(Order.order_date) == today,
-            Order.status == "dispatched",
+            Order.status == "accepted",
         )
     )
     dispatched_orders = result.scalars().all()
 
     if not dispatched_orders:
-        return [OutboundMessageIntent(text_body="No dispatched orders to mark as delivered right now.")]
+        return [OutboundMessageIntent(text_body="No accepted orders to mark as delivered right now.")]
 
     delivered_count = 0
     for order in dispatched_orders:
