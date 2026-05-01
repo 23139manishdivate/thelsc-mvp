@@ -303,8 +303,6 @@ async def _notify_vendor_new_order(
     )
     vendor_wa = vendor_profile_result.scalar_one_or_none()
     if not vendor_wa:
-        from src.shared.models import User, is_postgres
-        import uuid
         user_result = await db.execute(select(User).where(User.id == vendor.user_id))
         v_user = user_result.scalar_one_or_none()
         if v_user and v_user.phone:
@@ -316,7 +314,7 @@ async def _notify_vendor_new_order(
                 id=str(uuid.uuid4()) if not is_postgres else uuid.uuid4(),
                 vendor_id=vendor.id,
                 phone_number=clean_phone,
-                business_name_override=vendor.business_name,
+                display_name=vendor.business_name,
                 is_active=True
             )
             db.add(vendor_wa)

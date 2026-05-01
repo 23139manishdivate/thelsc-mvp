@@ -40,6 +40,7 @@ async def _build_vendor_status_summary(db: AsyncSession, vendor_id: str) -> str:
     )
     counts = {row[0]: row[1] for row in result.all()}
     total = sum(counts.values())
+    return (
         f"📋 Today's queue ({total} orders):\n"
         f"⏳ Pending: {counts.get('pending', 0)}\n"
         f"✅ Accepted: {counts.get('accepted', 0)}\n"
@@ -540,8 +541,7 @@ async def handle_vendor_message(
                     "• STATUS — live order counts\n"
                     "• ORDERS — detailed active order list\n"
                     "• ACCEPT ALL — accept all pending orders\n"
-                    "• DISPATCH — dispatch all preparing orders\n"
-                    "• DELIVER ALL — mark all dispatched as delivered\n"
+                    "• DELIVER ALL — mark all accepted as delivered\n"
                     "• BILL — today's revenue + customer breakdown\n"
                     "• PAUSE — pause new order intake\n"
                     "• RESUME — resume order intake\n\n"
