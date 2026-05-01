@@ -15,7 +15,9 @@ def _parse_timestamp(timestamp_value: Optional[str]) -> Optional[datetime]:
     if not timestamp_value:
         return None
     try:
-        return datetime.fromtimestamp(int(timestamp_value), tz=timezone.utc)
+        from src.shared.timezone import IST
+        utc_dt = datetime.fromtimestamp(int(timestamp_value), tz=timezone.utc)
+        return utc_dt.astimezone(IST).replace(tzinfo=None)
     except (TypeError, ValueError):
         return None
 
