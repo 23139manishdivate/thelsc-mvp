@@ -21,6 +21,7 @@ from src.shared.schemas import (
 from src.shared.timezone import get_ist_now
 from src.modules.notifications.services.notification_service import NotificationService
 from src.modules.customer.dependencies import get_current_customer
+from src.modules.customer.services.order_service import create_customer_order
 
 router = APIRouter()
 
@@ -60,6 +61,35 @@ async def place_order(
 ):
     """Place a new order."""
     user = current["user"]
+    profile = current["profile"]
+    order, vendor = await create_customer_order(
+        db,
+        user=user,
+        profile=profile,
+        order_data=order_data,
+        background_tasks=background_tasks,
+    )
+
+    order_items = []
+    for item in order.items:
+        order_items.append(OrderItemResponse(
+            id=item.id,
+            menu_item_id=item.menu_item_id,
+            quantity=item.quantity,
+            price_at_time=item.price_at_time,
+            item_name=item.menu_item.item_name if item.menu_item else None
+        ))
+
+    return CustomerOrderResponse(
+        id=order.id,
+        vendor_id=order.vendor_id,
+        vendor_name=vendor.business_name,
+        status=order.status,
+        total_amount=order.total_amount,
+        order_date=order.order_date,
+        meal_type=order.meal_type,
+        items=order_items
+    )
     
     # SQLite stores UUIDs as String(36), so we must normalize Pydantic UUID objects
     # to strings for comparison. Without this, `Vendor.id == UUID(...)` fails silently
@@ -354,13 +384,13 @@ async def cancel_order(
     if order.status == 'delivered':
         raise HTTPException(status_code=400, detail="Cannot cancel delivered order")
     
-    if order.status == 'accepted':
+    if order.status in ('accepted', 'preparing', 'dispatched'):
         raise HTTPException(
             status_code=400, 
-            detail="Cannot cancel an order that has already been accepted by the vendor. Please contact the vendor directly."
+            detail="Cannot cancel an order that is already being processed by the vendor. Please contact the vendor directly."
         )
     
-    if order.status in ('cancelled', 'cancelled_by_customer', 'cancelled_by_vendor'):
+    if order.status in ('cancelled', 'cancelled_by_customer', 'cancelled_by_vendor', 'rejected', 'failed_delivery'):
         raise HTTPException(status_code=400, detail="Order is already cancelled")
     
     vendor = order.vendor

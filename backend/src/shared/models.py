@@ -36,7 +36,11 @@ from src.shared.timezone import get_ist_now
 ORDER_STATUS_ENUM = Enum(
     'pending',
     'accepted',
+    'preparing',
+    'dispatched',
     'delivered',
+    'rejected',
+    'failed_delivery',
     'cancelled',
     'cancelled_by_customer',
     'cancelled_by_vendor',
@@ -47,7 +51,11 @@ ORDER_STATUS_ENUM = Enum(
 
 NOTIFICATION_TYPE_ENUM = Enum(
     'order_accepted',
+    'order_preparing',
+    'order_dispatched',
     'order_delivered',
+    'order_rejected',
+    'order_failed_delivery',
     'order_cancelled_by_vendor',
     'new_order',
     'order_cancelled_by_customer',
@@ -65,6 +73,8 @@ NOTIFICATION_TYPE_ENUM = Enum(
 
 CRITICAL_NOTIFICATION_TYPES = {
     'order_cancelled_by_vendor',
+    'order_rejected',
+    'order_failed_delivery',
     'new_order',
     'vendor_unavailable_lunch',
     'vendor_unavailable_dinner',
@@ -285,7 +295,7 @@ class ScheduledNotification(Base):
     
     __table_args__ = (
         Index('ix_scheduled_notifications_vendor_status', 'vendor_id', 'status'),
-        Index('ix_scheduled_notifications_scheduled_at', 'scheduled_at', 'status'),
+        Index('ix_scheduled_notifications_scheduled_status', 'scheduled_at', 'status'),
     )
 
 

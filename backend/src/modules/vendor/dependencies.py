@@ -50,6 +50,8 @@ async def get_current_vendor(
 
 # Valid order state transitions for vendors
 VENDOR_VALID_TRANSITIONS = {
-    'pending': {'accepted', 'cancelled_by_vendor'},
-    'accepted': {'delivered', 'cancelled_by_vendor'},
+    'pending': {'accepted', 'rejected', 'cancelled_by_vendor'},
+    'accepted': {'preparing', 'cancelled_by_vendor'},
+    'preparing': {'dispatched', 'cancelled_by_vendor'},
+    'dispatched': {'delivered', 'failed_delivery'},
 }

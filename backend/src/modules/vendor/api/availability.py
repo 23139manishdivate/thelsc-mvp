@@ -81,7 +81,7 @@ async def set_availability(
     if affected_meals:
         orders_query = select(Order).where(
             Order.vendor_id == vendor.id,
-            Order.status.in_(['pending', 'accepted']),
+            Order.status.in_(['pending', 'accepted', 'preparing']),
             func.date(Order.order_date) == availability_data.date,
             Order.meal_type.in_(affected_meals)
         ).options(selectinload(Order.customer))

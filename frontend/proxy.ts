@@ -32,7 +32,9 @@ const clerkHandler = clerkMiddleware(async (auth, req) => {
     }
 });
 
-export function proxy(req: any, evt: any) {
+import { NextRequest, NextFetchEvent } from 'next/server';
+
+export function proxy(req: NextRequest, evt: NextFetchEvent) {
     return clerkHandler(req, evt);
 }
 

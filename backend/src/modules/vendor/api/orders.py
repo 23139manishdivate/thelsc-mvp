@@ -20,6 +20,7 @@ from src.shared.schemas import OrderResponse, OrderStatusUpdate, OrderItemRespon
 from src.shared.timezone import get_ist_now
 from src.modules.notifications.services.notification_service import NotificationService
 from src.modules.vendor.dependencies import get_current_vendor, VENDOR_VALID_TRANSITIONS
+from src.modules.vendor.services.order_status_service import update_vendor_order_status_service
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -107,76 +108,13 @@ async def update_order_status(
     db: AsyncSession = Depends(get_db)
 ):
     """Update order status and notify customer."""
-    order_id_str = str(order_id)
-    
-    result = await db.execute(
-        select(Order)
-        .where(
-            Order.id == order_id_str,
-            Order.vendor_id == vendor.id
-        )
-        .options(
-            selectinload(Order.items).selectinload(OrderItem.menu_item),
-            selectinload(Order.customer).selectinload(User.customer_profile)
-        )
+    order = await update_vendor_order_status_service(
+        db,
+        vendor=vendor,
+        order_id=str(order_id),
+        update=update,
+        background_tasks=background_tasks,
     )
-    order = result.scalar_one_or_none()
-    
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
-    
-    if order.status in ('cancelled_by_customer', 'cancelled_by_vendor', 'cancelled'):
-        raise HTTPException(
-            status_code=400, 
-            detail="Cannot update status of a cancelled order"
-        )
-    
-    if order.status == 'delivered':
-        raise HTTPException(
-            status_code=400,
-            detail="Cannot update status of a delivered order"
-        )
-    
-    current_status = order.status
-    new_status = update.status
-    
-    if new_status == 'cancelled':
-        new_status = 'cancelled_by_vendor'
-    
-    valid_next_states = VENDOR_VALID_TRANSITIONS.get(current_status, set())
-    if new_status not in valid_next_states:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid status transition from '{current_status}' to '{new_status}'. Valid transitions: {valid_next_states}"
-        )
-    
-    if new_status == 'cancelled_by_vendor':
-        if not update.cancellation_reason:
-            raise HTTPException(
-                status_code=400,
-                detail="cancellation_reason is required when cancelling an order"
-            )
-    
-    order.status = new_status
-    
-    if new_status == 'cancelled_by_vendor':
-        order.cancellation_reason = update.cancellation_reason
-        order.cancelled_by = vendor.user_id
-        order.cancelled_at = get_ist_now()
-    
-    notification_service = NotificationService(db)
-    
-    if new_status == 'accepted':
-        await notification_service.notify_order_accepted(order, vendor, background_tasks)
-    elif new_status == 'delivered':
-        await notification_service.notify_order_delivered(order, vendor, background_tasks)
-    elif new_status == 'cancelled_by_vendor':
-        await notification_service.notify_order_cancelled_by_vendor(
-            order, vendor, update.cancellation_reason, background_tasks
-        )
-    
-    await db.commit()
-    await db.refresh(order)
     
     customer = order.customer
     customer_address = order.customer_address
@@ -216,10 +154,10 @@ async def bulk_update_order_status(
     db: AsyncSession = Depends(get_db)
 ):
     """Bulk update order statuses."""
-    if update.status not in ('accepted', 'delivered'):
+    if update.status not in ('accepted', 'preparing', 'dispatched', 'delivered'):
         raise HTTPException(
             status_code=400,
-            detail="Bulk update only supports 'accepted' or 'delivered' status"
+            detail="Bulk update only supports 'accepted', 'preparing', 'dispatched', or 'delivered' status"
         )
     
     updated_count = 0
@@ -249,17 +187,11 @@ async def bulk_update_order_status(
             current_status = order.status
             new_status = update.status
             
-            if new_status == 'accepted' and current_status != 'pending':
+            valid_next_states = VENDOR_VALID_TRANSITIONS.get(current_status, set())
+            if new_status not in valid_next_states:
                 failed_orders.append({
-                    "order_id": order_id, 
-                    "reason": f"Cannot accept order with status '{current_status}'"
-                })
-                continue
-            
-            if new_status == 'delivered' and current_status != 'accepted':
-                failed_orders.append({
-                    "order_id": order_id, 
-                    "reason": f"Cannot deliver order with status '{current_status}'"
+                    "order_id": order_id,
+                    "reason": f"Cannot move order from '{current_status}' to '{new_status}'"
                 })
                 continue
             
@@ -267,6 +199,10 @@ async def bulk_update_order_status(
             
             if new_status == 'accepted':
                 await notification_service.notify_order_accepted(order, vendor, background_tasks)
+            elif new_status == 'preparing':
+                await notification_service.notify_order_preparing(order, vendor, background_tasks)
+            elif new_status == 'dispatched':
+                await notification_service.notify_order_dispatched(order, vendor, background_tasks)
             elif new_status == 'delivered':
                 await notification_service.notify_order_delivered(order, vendor, background_tasks)
             

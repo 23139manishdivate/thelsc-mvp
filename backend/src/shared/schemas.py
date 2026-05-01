@@ -4,7 +4,7 @@ Pydantic Schemas
 Moved from backend/app/schemas.py to backend/src/shared/schemas.py
 """
 
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, validator, model_validator
 from typing import List, Optional, Dict, Any, Literal
 from datetime import datetime, date
 from uuid import UUID
@@ -193,7 +193,11 @@ class OrderResponse(BaseModel):
 class OrderStatusEnum(str, Enum):
     pending = 'pending'
     accepted = 'accepted'
+    preparing = 'preparing'
+    dispatched = 'dispatched'
     delivered = 'delivered'
+    rejected = 'rejected'
+    failed_delivery = 'failed_delivery'
     cancelled_by_customer = 'cancelled_by_customer'
     cancelled_by_vendor = 'cancelled_by_vendor'
 
@@ -206,9 +210,15 @@ class OrderStatusUpdate(BaseModel):
     @validator('cancellation_reason')
     def validate_cancellation_reason(cls, v, values):
         status = values.get('status')
-        if status == 'cancelled_by_vendor' and not v:
-            raise ValueError('cancellation_reason is required when cancelling as vendor')
+        if status in {'cancelled_by_vendor', 'rejected', 'failed_delivery'} and not v:
+            raise ValueError('cancellation_reason is required when cancelling, rejecting, or marking failed delivery as vendor')
         return v
+
+    @model_validator(mode="after")
+    def validate_reason_after(self):
+        if self.status in {'cancelled_by_vendor', 'rejected', 'failed_delivery'} and not self.cancellation_reason:
+            raise ValueError('cancellation_reason is required when cancelling, rejecting, or marking failed delivery as vendor')
+        return self
 
 
 class BillingResponse(BaseModel):
@@ -359,7 +369,11 @@ class MenuMatrixItem(BaseModel):
 
 class NotificationTypeEnum(str, Enum):
     order_accepted = 'order_accepted'
+    order_preparing = 'order_preparing'
+    order_dispatched = 'order_dispatched'
     order_delivered = 'order_delivered'
+    order_rejected = 'order_rejected'
+    order_failed_delivery = 'order_failed_delivery'
     order_cancelled_by_vendor = 'order_cancelled_by_vendor'
     new_order = 'new_order'
     order_cancelled_by_customer = 'order_cancelled_by_customer'

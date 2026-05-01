@@ -7,9 +7,17 @@ to backend/src/core/server.py as part of the architectural refactoring.
 All routers are now imported directly from src/modules/ instead of app/routers/.
 """
 
-# Load environment variables FIRST, before any other imports
+# Load environment variables FIRST, before any other imports.
+# Prefer backend/.env so local runs work from either the repo root or backend/.
+from pathlib import Path
 from dotenv import load_dotenv
-load_dotenv()
+
+CURRENT_FILE = Path(__file__).resolve()
+BACKEND_ROOT = CURRENT_FILE.parents[2]
+REPO_ROOT = BACKEND_ROOT.parent
+
+load_dotenv(REPO_ROOT / ".env")
+load_dotenv(BACKEND_ROOT / ".env", override=True)
 
 from fastapi import FastAPI, Depends, Request
 from fastapi.responses import JSONResponse
@@ -35,6 +43,7 @@ from src.modules.notifications.api.notification_router import router as notifica
 from src.modules.notifications.api.push_router import router as push_router
 from src.modules.users.router import router as users_router
 from src.modules.realtime.router import router as realtime_router
+from src.modules.whatsapp.router import router as whatsapp_router
 
 # Configure logging
 log_level = logging.INFO
@@ -146,6 +155,7 @@ v1_router.include_router(notifications_router)
 v1_router.include_router(push_router)
 v1_router.include_router(users_router)
 v1_router.include_router(realtime_router)
+v1_router.include_router(whatsapp_router)
 
 # Optional: Scheduled Notifications
 try:
@@ -169,6 +179,7 @@ app.include_router(notifications_router)
 app.include_router(push_router)
 app.include_router(users_router)
 app.include_router(realtime_router)
+app.include_router(whatsapp_router)
 
 try:
     from src.modules.notifications.api import scheduled_notifications_router

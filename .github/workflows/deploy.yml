@@ -24,7 +24,7 @@ jobs:
       - name: Zip Backend
         run: |
           cd backend
-          zip -r ../backend.zip .
+          zip -r ../backend.zip . -x ".venv/*" -x "venv/*" -x "__pycache__/*" -x "*.db" -x "*.db-shm" -x "*.db-wal" -x ".env"
           cd ..
           
       # Deploy using Azure WebApps Action

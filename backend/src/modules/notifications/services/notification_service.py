@@ -350,7 +350,7 @@ class NotificationService:
             elif 'order_id' in notification.data:
                 if notification.type == 'new_order':
                     url = '/vendor?tab=orders'
-                elif notification.type in ['order_accepted', 'order_delivered', 'order_cancelled_by_vendor']:
+                elif notification.type in ['order_accepted', 'order_preparing', 'order_dispatched', 'order_delivered', 'order_rejected', 'order_failed_delivery', 'order_cancelled_by_vendor']:
                     url = '/customer/orders'
                 elif notification.type == 'order_cancelled_by_customer':
                     url = '/vendor?tab=orders'
@@ -574,7 +574,7 @@ class NotificationService:
                     order_id = notification.data['order_id']
                     if notification.type == 'new_order':
                         url = f'/vendor?tab=orders'
-                    elif notification.type in ['order_accepted', 'order_delivered', 'order_cancelled_by_vendor']:
+                    elif notification.type in ['order_accepted', 'order_preparing', 'order_dispatched', 'order_delivered', 'order_rejected', 'order_failed_delivery', 'order_cancelled_by_vendor']:
                         url = '/customer/orders'
                     elif notification.type == 'order_cancelled_by_customer':
                         url = f'/vendor?tab=orders'
@@ -715,11 +715,11 @@ class NotificationService:
                 {'action': 'view', 'title': '📋 View Order'},
                 {'action': 'accept', 'title': '✅ Quick Accept'},
             ]
-        elif notification_type in ['order_accepted', 'order_delivered']:
+        elif notification_type in ['order_accepted', 'order_preparing', 'order_dispatched', 'order_delivered']:
             actions = [
                 {'action': 'view', 'title': '📋 View Details'},
             ]
-        elif notification_type.startswith('order_cancelled'):
+        elif notification_type.startswith('order_cancelled') or notification_type in ['order_rejected', 'order_failed_delivery']:
             actions = [
                 {'action': 'view', 'title': '📋 View Details'},
                 {'action': 'contact', 'title': '📞 Contact'},
@@ -872,6 +872,46 @@ class NotificationService:
             },
             background_tasks=background_tasks
         )
+
+    async def notify_order_preparing(
+        self,
+        order: Order,
+        vendor: Vendor,
+        background_tasks: Optional[BackgroundTasks] = None
+    ) -> Optional[Notification]:
+        return await self.create_notification(
+            user_id=str(order.customer_id),
+            notification_type='order_preparing',
+            title='Order Being Prepared',
+            message=f"Your {order.meal_type} order from {vendor.business_name} is being prepared",
+            data={
+                'order_id': str(order.id),
+                'vendor_name': vendor.business_name,
+                'meal_type': order.meal_type,
+                'order_date': order.order_date.isoformat() if order.order_date else None
+            },
+            background_tasks=background_tasks
+        )
+
+    async def notify_order_dispatched(
+        self,
+        order: Order,
+        vendor: Vendor,
+        background_tasks: Optional[BackgroundTasks] = None
+    ) -> Optional[Notification]:
+        return await self.create_notification(
+            user_id=str(order.customer_id),
+            notification_type='order_dispatched',
+            title='Order Dispatched',
+            message=f"Your {order.meal_type} order from {vendor.business_name} is on the way",
+            data={
+                'order_id': str(order.id),
+                'vendor_name': vendor.business_name,
+                'meal_type': order.meal_type,
+                'order_date': order.order_date.isoformat() if order.order_date else None
+            },
+            background_tasks=background_tasks
+        )
     
     async def notify_order_delivered(
         self,
@@ -890,6 +930,50 @@ class NotificationService:
                 'meal_type': order.meal_type,
                 'order_date': order.order_date.isoformat() if order.order_date else None
             },
+            background_tasks=background_tasks
+        )
+
+    async def notify_order_rejected(
+        self,
+        order: Order,
+        vendor: Vendor,
+        rejection_reason: str,
+        background_tasks: Optional[BackgroundTasks] = None
+    ) -> Optional[Notification]:
+        return await self.create_notification(
+            user_id=str(order.customer_id),
+            notification_type='order_rejected',
+            title='Order Rejected',
+            message=f"{vendor.business_name} could not accept your {order.meal_type} order. Reason: {rejection_reason}",
+            data={
+                'order_id': str(order.id),
+                'vendor_name': vendor.business_name,
+                'meal_type': order.meal_type,
+                'rejection_reason': rejection_reason
+            },
+            is_critical=True,
+            background_tasks=background_tasks
+        )
+
+    async def notify_order_failed_delivery(
+        self,
+        order: Order,
+        vendor: Vendor,
+        failure_reason: str,
+        background_tasks: Optional[BackgroundTasks] = None
+    ) -> Optional[Notification]:
+        return await self.create_notification(
+            user_id=str(order.customer_id),
+            notification_type='order_failed_delivery',
+            title='Delivery Update',
+            message=f"There was an issue delivering your {order.meal_type} order from {vendor.business_name}. Reason: {failure_reason}",
+            data={
+                'order_id': str(order.id),
+                'vendor_name': vendor.business_name,
+                'meal_type': order.meal_type,
+                'failure_reason': failure_reason
+            },
+            is_critical=True,
             background_tasks=background_tasks
         )
     
