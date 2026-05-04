@@ -11,6 +11,8 @@ def detect_customer_intent(text: Optional[str]) -> str:
         return "unknown"
     if normalized in {"hi", "hello", "start", "hey"}:
         return "greeting"
+    if normalized in {"help"}:
+        return "help"
     if normalized in {"show menu", "menu"}:
         return "show_menu"
     if normalized in {"my bill", "bill"}:

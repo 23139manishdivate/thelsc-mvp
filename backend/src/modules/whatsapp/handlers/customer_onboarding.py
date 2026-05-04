@@ -15,6 +15,7 @@ from src.modules.whatsapp.schemas import CanonicalInboundMessage, OutboundMessag
 from src.modules.whatsapp.services.routing_engine import detect_customer_intent
 from src.shared.models import CustomerProfile, MenuItem, Order, User, Vendor, VendorAvailability, is_postgres
 from src.shared.schemas import OrderCreate, OrderItemCreate
+from sqlalchemy.orm import selectinload as _selectinload
 from src.shared.timezone import get_ist_now
 
 
@@ -345,11 +346,20 @@ async def _notify_vendor_new_order(
         db.add(vendor_conv)
         await db.flush()
 
+    # Look up customer name
+    customer_name = "Unknown"
+    if order.customer_id:
+        cust_user_result = await db.execute(select(User).where(User.id == order.customer_id))
+        cust_user = cust_user_result.scalar_one_or_none()
+        if cust_user:
+            customer_name = cust_user.name or f"Customer ...{customer_phone[-4:]}"
+
     # Build and send the notification
     order_text = (
-        f"New order received!\n"
+        f"🆕 New order received!\n"
         f"Order ID: {str(order.id)[:8]}\n"
-        f"Customer: {customer_phone[-4:]}\n"
+        f"Customer: {customer_name}\n"
+        f"Phone: ...{customer_phone[-4:]}\n"
         f"Meal: {order.meal_type.title()}\n"
         f"Total: Rs {order.total_amount}\n"
         f"Address: {order.customer_address or 'N/A'}"
@@ -544,6 +554,30 @@ async def handle_customer_message(
             )
             return intents
 
+    if detected_intent == "help":
+        vendor_name = (conversation.context_payload or {}).get("selected_vendor_name", "")
+        vendor_line = f"Current vendor: {vendor_name}\n\n" if vendor_name else ""
+        intents.append(
+            OutboundMessageIntent(
+                text_body=(
+                    f"📖 *Help — Available Commands*\n\n"
+                    f"{vendor_line}"
+                    f"• *MENU* — Browse today's menu & place orders\n"
+                    f"• *BILL* — View your bill summary (today + all-time)\n"
+                    f"• *STATUS* — Check your latest order status\n"
+                    f"• *CHANGE VENDOR* — Switch to a different kitchen\n"
+                    f"• *HELP* — Show this help message\n\n"
+                    f"💡 *How to order:*\n"
+                    f"1️⃣ Type *MENU* to see available items\n"
+                    f"2️⃣ Tap on an item to select it\n"
+                    f"3️⃣ Choose Lunch or Dinner slot\n"
+                    f"4️⃣ Your order is placed! ✅\n\n"
+                    f"Need support? Contact us at support@thelsc.in"
+                )
+            )
+        )
+        return intents
+
     if detected_intent == "show_menu":
         vendor_id = customer_mapping.default_vendor_id or conversation.vendor_id
         if not vendor_id:
@@ -670,14 +704,16 @@ async def handle_customer_message(
         latest_order_result = await db.execute(
             select(Order).where(
                 Order.customer_id == customer_mapping.user_id,
-            ).order_by(Order.order_date.desc()).limit(1)
+            ).options(_selectinload(Order.vendor)).order_by(Order.order_date.desc()).limit(1)
         )
         latest_order = latest_order_result.scalar_one_or_none()
         if latest_order:
+            vendor_name = latest_order.vendor.business_name if latest_order.vendor else "Unknown"
             intents.append(
                 OutboundMessageIntent(
                     text_body=(
                         f"Latest order ({str(latest_order.id)[:8]}):\n"
+                        f"Vendor: {vendor_name}\n"
                         f"Status: {latest_order.status.replace('_', ' ').title()}\n"
                         f"Meal: {latest_order.meal_type.title()}\n"
                         f"Total: Rs {latest_order.total_amount}"
@@ -913,7 +949,7 @@ async def handle_customer_message(
     # --- Fallback ---
     intents.append(
         OutboundMessageIntent(
-            text_body="I can help with Show Menu, My Bill, Change Vendor, Order Status, or onboarding with your pincode."
+            text_body="I didn't understand that. Type *HELP* for a list of commands, or try:\n• MENU — browse items\n• BILL — your bill\n• STATUS — order status"
         )
     )
     return intents

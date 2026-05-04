@@ -10,3 +10,6 @@ __pycache__/
 .agents
 .codex_pydeps/
 .pytest_cache/
+
+.vercel
+.env*.local

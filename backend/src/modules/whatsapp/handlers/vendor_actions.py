@@ -11,7 +11,7 @@ from src.modules.whatsapp.models import (
 )
 from src.modules.whatsapp.schemas import CanonicalInboundMessage, OutboundMessageIntent
 from src.modules.whatsapp.services.routing_engine import detect_vendor_intent
-from src.shared.models import Order, Vendor
+from src.shared.models import Order, User, Vendor
 from src.shared.schemas import OrderStatusUpdate
 from src.shared.timezone import get_ist_now
 
@@ -24,6 +24,7 @@ _STATUS_CUSTOMER_MESSAGES = {
     "dispatched": "Your order is on the way!",
     "delivered": "Your order has been delivered. Enjoy your meal!",
     "rejected": "Unfortunately, your order has been rejected by the vendor.",
+    "cancelled_by_vendor": "Your order has been cancelled by the vendor.",
     "failed_delivery": "Delivery for your order could not be completed.",
 }
 
@@ -72,18 +73,29 @@ async def _build_vendor_detailed_orders(db: AsyncSession, vendor_id: str) -> str
 
     lines = [f"📦 Active orders for today ({len(orders)}):"]
     for order in orders:
-        # Look up customer phone
+        # Look up customer name and phone
+        customer_label = str(order.customer_id)[:8]
         mapping_result = await db.execute(
             select(WhatsAppCustomerMapping).where(
                 WhatsAppCustomerMapping.user_id == order.customer_id
             )
         )
         mapping = mapping_result.scalar_one_or_none()
-        phone_label = f"...{mapping.phone_number[-4:]}" if mapping else str(order.customer_id)[:8]
+        phone_label = f"...{mapping.phone_number[-4:]}" if mapping else ""
+
+        # Fetch actual customer name from User table
+        user_result = await db.execute(
+            select(User).where(User.id == order.customer_id)
+        )
+        cust_user = user_result.scalar_one_or_none()
+        if cust_user and cust_user.name:
+            customer_label = cust_user.name
+        elif mapping:
+            customer_label = f"Customer {phone_label}"
 
         emoji = status_emoji.get(order.status, "❓")
         lines.append(
-            f"{emoji} #{str(order.id)[:8]} | {phone_label} | "
+            f"{emoji} #{str(order.id)[:8]} | {customer_label} ({phone_label}) | "
             f"{order.meal_type.title()} | Rs {order.total_amount} | {order.status.title()}"
         )
 
@@ -151,7 +163,7 @@ async def _vendor_bill_summary(db: AsyncSession, vendor_id: str) -> str:
     for order in today_orders:
         cid = str(order.customer_id)
         if cid not in customer_totals:
-            # Look up customer phone from mapping
+            # Look up customer name and phone from mapping + User table
             mapping_result = await db.execute(
                 select(WhatsAppCustomerMapping).where(
                     WhatsAppCustomerMapping.user_id == order.customer_id
@@ -159,7 +171,15 @@ async def _vendor_bill_summary(db: AsyncSession, vendor_id: str) -> str:
             )
             mapping = mapping_result.scalar_one_or_none()
             phone_label = mapping.phone_number[-4:] if mapping else cid[:8]
-            customer_totals[cid] = {"label": phone_label, "total": Decimal("0"), "count": 0}
+
+            # Get actual customer name
+            user_result = await db.execute(
+                select(User).where(User.id == order.customer_id)
+            )
+            cust_user = user_result.scalar_one_or_none()
+            name_label = cust_user.name if (cust_user and cust_user.name) else f"Customer ...{phone_label}"
+
+            customer_totals[cid] = {"name": name_label, "phone": phone_label, "total": Decimal("0"), "count": 0}
         customer_totals[cid]["total"] += order.total_amount or Decimal("0")
         customer_totals[cid]["count"] += 1
 
@@ -177,7 +197,7 @@ async def _vendor_bill_summary(db: AsyncSession, vendor_id: str) -> str:
     # Build per-customer lines
     customer_lines = []
     for cid, data in customer_totals.items():
-        customer_lines.append(f"  Customer ...{data['label']}: {data['count']} orders, Rs {data['total']}")
+        customer_lines.append(f"  {data['name']} (...{data['phone']}): {data['count']} orders, Rs {data['total']}")
 
     breakdown = "\n".join(customer_lines) if customer_lines else "  No delivered orders today."
 
@@ -416,10 +436,18 @@ async def _notify_customer_status_change(
     if not customer_conv:
         return
 
+    # Look up vendor name for the notification
+    vendor_name = "your vendor"
+    if order.vendor_id:
+        vendor_result = await db.execute(select(Vendor).where(Vendor.id == order.vendor_id))
+        vendor_obj = vendor_result.scalar_one_or_none()
+        if vendor_obj:
+            vendor_name = vendor_obj.business_name
+
     # Build the status message
     base_msg = _STATUS_CUSTOMER_MESSAGES.get(new_status, f"Your order status has been updated to: {new_status}")
-    text = f"Order {str(order.id)[:8]}: {base_msg}"
-    if reason and new_status in {"rejected", "failed_delivery"}:
+    text = f"Order {str(order.id)[:8]} ({vendor_name}): {base_msg}"
+    if reason and new_status in {"rejected", "failed_delivery", "cancelled_by_vendor"}:
         text += f"\nReason: {reason}"
     if new_status == "delivered":
         text += "\n\nType 'bill' to see your running total."
@@ -449,30 +477,40 @@ async def handle_vendor_message(
         except ValueError:
             pending_type, order_id = "", ""
 
-        if pending_type in {"rejected", "failed_delivery"} and order_id:
+        if pending_type in {"rejected", "failed_delivery", "cancelled_by_vendor"} and order_id:
             vendor_result = await db.execute(select(Vendor).where(Vendor.id == vendor_profile.vendor_id))
             vendor = vendor_result.scalar_one_or_none()
             if vendor is None:
+                conversation.pending_action = None
                 return [OutboundMessageIntent(text_body="I could not load your vendor account right now. Please try again.")]
 
             reason = (inbound.text_body or "").strip()
-            order = await update_vendor_order_status_service(
-                db,
-                vendor=vendor,
-                order_id=order_id,
-                update=OrderStatusUpdate(status=pending_type, cancellation_reason=reason),
-                background_tasks=None,
-            )
+            try:
+                order = await update_vendor_order_status_service(
+                    db,
+                    vendor=vendor,
+                    order_id=order_id,
+                    update=OrderStatusUpdate(status=pending_type, cancellation_reason=reason),
+                    background_tasks=None,
+                )
+            except Exception as exc:
+                conversation.pending_action = None
+                error_msg = str(exc.detail) if hasattr(exc, 'detail') else str(exc)
+                return [
+                    OutboundMessageIntent(
+                        text_body=f"Could not update order {order_id[:8]}: {error_msg}\n\nType STATUS to see your current orders."
+                    )
+                ]
             conversation.pending_action = None
 
             # Notify customer
             await _notify_customer_status_change(db, order=order, new_status=pending_type, reason=reason)
 
             follow_up = await _build_next_vendor_action(db, str(vendor_profile.vendor_id))
-            status_label = "rejected" if pending_type == "rejected" else "marked failed delivery"
+            status_label = "rejected" if pending_type == "rejected" else "marked failed delivery" if pending_type == "failed_delivery" else "cancelled"
             return [
                 OutboundMessageIntent(
-                    text_body=f"Order {str(order.id)[:8]} {status_label}. Reason saved: {reason}"
+                    text_body=f"✅ Order {str(order.id)[:8]} {status_label}. Reason saved: {reason}\n\nCustomer has been notified."
                 ),
                 *follow_up,
             ]
@@ -486,13 +524,21 @@ async def handle_vendor_message(
         if vendor is None:
             return [OutboundMessageIntent(text_body="I could not load your vendor account right now. Please try again.")]
 
-        order = await update_vendor_order_status_service(
-            db,
-            vendor=vendor,
-            order_id=order_id,
-            update=OrderStatusUpdate(status=next_status),
-            background_tasks=None,
-        )
+        try:
+            order = await update_vendor_order_status_service(
+                db,
+                vendor=vendor,
+                order_id=order_id,
+                update=OrderStatusUpdate(status=next_status),
+                background_tasks=None,
+            )
+        except Exception as exc:
+            error_msg = str(exc.detail) if hasattr(exc, 'detail') else str(exc)
+            return [
+                OutboundMessageIntent(
+                    text_body=f"Could not update order {order_id[:8]}: {error_msg}\n\nType STATUS to see your current orders."
+                )
+            ]
 
         # Notify customer about the status change
         await _notify_customer_status_change(db, order=order, new_status=next_status)
@@ -500,7 +546,7 @@ async def handle_vendor_message(
         follow_up = await _build_next_vendor_action(db, str(vendor_profile.vendor_id))
         return [
             OutboundMessageIntent(
-                text_body=f"Order {str(order.id)[:8]} updated to {order.status}."
+                text_body=f"✅ Order {str(order.id)[:8]} updated to {order.status}. Customer notified."
             ),
             *follow_up,
         ]
