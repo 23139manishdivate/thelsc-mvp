@@ -97,6 +97,6 @@ async def update_vendor_order_status_service(
     except ModuleNotFoundError:
         pass
 
-    await db.commit()
+    await db.flush()
     await db.refresh(order)
     return order

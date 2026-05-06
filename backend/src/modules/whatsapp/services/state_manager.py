@@ -128,6 +128,11 @@ def apply_inbound_state_transition(
                     conversation.customer_state = "awaiting_pincode"
             return
 
+        # Don't override active flow states — let the handler manage them
+        active_flow_states = {"awaiting_address", "confirming_order", "awaiting_pincode", "awaiting_vendor_selection"}
+        if conversation.customer_state in active_flow_states:
+            return
+
         if interactive_message:
             conversation.customer_state = conversation.customer_state or "ready"
         elif normalized_text in {"show menu", "menu", "start", "hi", "hello"}:

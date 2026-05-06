@@ -115,6 +115,7 @@ async def update_order_status(
         update=update,
         background_tasks=background_tasks,
     )
+    await db.commit()
     
     customer = order.customer
     customer_address = order.customer_address

@@ -503,8 +503,11 @@ async def handle_vendor_message(
                 ]
             conversation.pending_action = None
 
-            # Notify customer
-            await _notify_customer_status_change(db, order=order, new_status=pending_type, reason=reason)
+            # Notify customer (wrapped to ensure vendor always gets a response)
+            try:
+                await _notify_customer_status_change(db, order=order, new_status=pending_type, reason=reason)
+            except Exception:
+                pass  # Customer notification is best-effort; vendor still sees confirmation
 
             follow_up = await _build_next_vendor_action(db, str(vendor_profile.vendor_id))
             status_label = "rejected" if pending_type == "rejected" else "marked failed delivery" if pending_type == "failed_delivery" else "cancelled"
@@ -540,8 +543,11 @@ async def handle_vendor_message(
                 )
             ]
 
-        # Notify customer about the status change
-        await _notify_customer_status_change(db, order=order, new_status=next_status)
+        # Notify customer about the status change (best-effort)
+        try:
+            await _notify_customer_status_change(db, order=order, new_status=next_status)
+        except Exception:
+            pass  # Customer notification is best-effort; vendor still sees confirmation
 
         follow_up = await _build_next_vendor_action(db, str(vendor_profile.vendor_id))
         return [

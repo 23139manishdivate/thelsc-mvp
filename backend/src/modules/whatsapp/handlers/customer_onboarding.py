@@ -531,28 +531,30 @@ async def handle_customer_message(
 
     # --- Handle address collection (redirected from order confirmation) ---
     if conversation.customer_state == "awaiting_address":
-        address_text = (inbound.text_body or "").strip()
-        if len(address_text) >= 5:
-            user, profile = await _ensure_user_and_profile(
-                db, customer_mapping=customer_mapping, phone_number=inbound.from_phone,
-            )
-            profile.current_address = address_text
-            conversation.customer_state = "ready"
+        # Allow known commands to pass through even during address collection
+        if detected_intent not in {"help", "show_menu", "my_bill", "order_status", "change_vendor", "greeting"}:
+            address_text = (inbound.text_body or "").strip()
+            if len(address_text) >= 5:
+                user, profile = await _ensure_user_and_profile(
+                    db, customer_mapping=customer_mapping, phone_number=inbound.from_phone,
+                )
+                profile.current_address = address_text
+                conversation.customer_state = "ready"
 
-            # If there was a pending order context, tell them to re-select
-            intents.append(
-                OutboundMessageIntent(
-                    text_body=f"Address saved: {address_text}\n\nPlease select your item from the menu again to place your order."
+                # If there was a pending order context, tell them to re-select
+                intents.append(
+                    OutboundMessageIntent(
+                        text_body=f"Address saved: {address_text}\n\nPlease select your item from the menu again to place your order."
+                    )
                 )
-            )
-            return intents
-        else:
-            intents.append(
-                OutboundMessageIntent(
-                    text_body="That address seems too short. Please send your full delivery address (e.g., 'Tower B, Apt 4, Near Mall, Pune 411001')."
+                return intents
+            else:
+                intents.append(
+                    OutboundMessageIntent(
+                        text_body="That address seems too short. Please send your full delivery address (e.g., 'Tower B, Apt 4, Near Mall, Pune 411001')."
+                    )
                 )
-            )
-            return intents
+                return intents
 
     if detected_intent == "help":
         vendor_name = (conversation.context_payload or {}).get("selected_vendor_name", "")
@@ -574,6 +576,24 @@ async def handle_customer_message(
                     f"4️⃣ Your order is placed! ✅\n\n"
                     f"Need support? Contact us at support@thelsc.in"
                 )
+            )
+        )
+        return intents
+
+    if detected_intent == "greeting":
+        vendor_name = (conversation.context_payload or {}).get("selected_vendor_name", "your vendor")
+        conversation.customer_state = "ready"
+        intents.append(
+            OutboundMessageIntent(
+                text_body=f"Welcome back! 👋 You're connected to {vendor_name}. What would you like to do?",
+                message_type="interactive_button",
+                interactive_payload={
+                    "buttons": [
+                        {"id": "show_menu", "title": "Show Menu"},
+                        {"id": "my_bill", "title": "My Bill"},
+                        {"id": "change_vendor", "title": "Change Vendor"},
+                    ]
+                },
             )
         )
         return intents
