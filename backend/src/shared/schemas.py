@@ -172,6 +172,7 @@ class OrderResponse(BaseModel):
     id: UUID
     customer_id: UUID
     vendor_id: UUID
+    vendor_name: Optional[str] = None
     status: str
     total_amount: Decimal
     order_date: datetime
@@ -291,6 +292,7 @@ class CustomerOrderResponse(BaseModel):
     id: UUID
     vendor_id: UUID
     vendor_name: Optional[str] = None
+    customer_name: Optional[str] = None
     status: str
     total_amount: Decimal
     order_date: datetime

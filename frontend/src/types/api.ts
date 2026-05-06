@@ -6,7 +6,6 @@
 
 import type {
     OrderStatus,
-    NotificationType,
     NotificationChannelPreference
 } from './models';
 

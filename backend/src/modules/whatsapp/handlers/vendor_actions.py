@@ -29,6 +29,22 @@ _STATUS_CUSTOMER_MESSAGES = {
 }
 
 
+async def _customer_display_name(db: AsyncSession, order: Order) -> str:
+    user_result = await db.execute(select(User).where(User.id == order.customer_id))
+    customer = user_result.scalar_one_or_none()
+    if customer and customer.name:
+        return customer.name
+
+    mapping_result = await db.execute(
+        select(WhatsAppCustomerMapping).where(WhatsAppCustomerMapping.user_id == order.customer_id)
+    )
+    mapping = mapping_result.scalar_one_or_none()
+    if mapping and mapping.phone_number:
+        return f"Customer ...{mapping.phone_number[-4:]}"
+
+    return str(order.customer_id)[:8]
+
+
 async def _build_vendor_status_summary(db: AsyncSession, vendor_id: str) -> str:
     today = get_ist_now().date()
     result = await db.execute(
@@ -217,10 +233,12 @@ def _vendor_order_buttons(order: Order) -> list[dict]:
         return [
             {"id": f"vendor_order:accepted:{order.id}", "title": "Accept"},
             {"id": f"vendor_order_prompt:rejected:{order.id}", "title": "Reject"},
+            {"id": f"vendor_order_prompt:cancelled_by_vendor:{order.id}", "title": "Cancel"},
         ]
     if order.status == "accepted":
         return [
             {"id": f"vendor_order:delivered:{order.id}", "title": "Deliver"},
+            {"id": f"vendor_order_prompt:cancelled_by_vendor:{order.id}", "title": "Cancel"},
         ]
     return []
 
@@ -244,9 +262,14 @@ async def _build_next_vendor_action(db: AsyncSession, vendor_id: str) -> list[Ou
     if not buttons:
         return []
 
+    customer_name = await _customer_display_name(db, order)
     return [
         OutboundMessageIntent(
-            text_body=f"Next actionable order: {str(order.id)[:8]} | {order.meal_type.title()} | Rs {order.total_amount} | {order.status}",
+            text_body=(
+                f"Next actionable order: {str(order.id)[:8]} | "
+                f"{customer_name} | {order.meal_type.title()} | "
+                f"Rs {order.total_amount} | {order.status}"
+            ),
             message_type="interactive_button",
             interactive_payload={"buttons": buttons},
         )
@@ -562,11 +585,12 @@ async def handle_vendor_message(
     if vendor_reason_prompt:
         next_status, order_id = vendor_reason_prompt
         conversation.pending_action = f"{next_status}:{order_id}"
-        prompt_text = (
-            f"Send the rejection reason for order {order_id[:8]}."
-            if next_status == "rejected"
-            else f"Send the failed delivery reason for order {order_id[:8]}."
-        )
+        if next_status == "rejected":
+            prompt_text = f"Send the rejection reason for order {order_id[:8]}."
+        elif next_status == "cancelled_by_vendor":
+            prompt_text = f"Send the cancellation reason for order {order_id[:8]}."
+        else:
+            prompt_text = f"Send the failed delivery reason for order {order_id[:8]}."
         return [OutboundMessageIntent(text_body=prompt_text)]
 
     # ── Handle text commands ──

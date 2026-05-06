@@ -172,8 +172,8 @@ export function OrderTableRow({
                 <span className="text-sm font-bold text-white group-hover:text-emerald-50 transition-colors truncate mb-1">
                     {order.customer_name || 'Unknown User'}
                 </span>
-                <span className="text-[11px] font-medium text-zinc-500">
-                    {timeString}
+                <span className="text-[11px] font-medium text-zinc-500 truncate">
+                    #{order.id.substring(0, 8)} • {timeString}
                 </span>
             </div>
 

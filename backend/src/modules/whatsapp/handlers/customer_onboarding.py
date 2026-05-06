@@ -85,6 +85,27 @@ def _customer_home_buttons(selected_vendor_name: str) -> OutboundMessageIntent:
     )
 
 
+def _build_customer_help_intent(selected_vendor_name: str = "") -> OutboundMessageIntent:
+    vendor_line = f"Current vendor: {selected_vendor_name}\n\n" if selected_vendor_name else ""
+    return OutboundMessageIntent(
+        text_body=(
+            "Help - Available Commands\n\n"
+            f"{vendor_line}"
+            "• MENU - Browse today's menu and place orders\n"
+            "• BILL - View your bill summary (today + all-time)\n"
+            "• STATUS - Check your latest order status\n"
+            "• CHANGE VENDOR - Switch to a different kitchen\n"
+            "• HELP - Show this help message\n\n"
+            "How to order:\n"
+            "1. Type MENU to see available items\n"
+            "2. Tap on an item to select it\n"
+            "3. Choose Lunch or Dinner slot\n"
+            "4. Your order is placed successfully\n\n"
+            "Need support? Contact us at support@thelsc.in"
+        )
+    )
+
+
 async def _discover_vendors_for_pincode(db: AsyncSession, pincode: str) -> list[Vendor]:
     query = select(Vendor).where(Vendor.is_active == True)
     if is_postgres:
@@ -402,6 +423,10 @@ async def handle_customer_message(
 
     if action in {"show_menu", "my_bill", "change_vendor"}:
         detected_intent = action
+
+    if detected_intent == "help":
+        selected_vendor_name = (conversation.context_payload or {}).get("selected_vendor_name", "")
+        return [_build_customer_help_intent(selected_vendor_name)]
 
     # ====================================================================
     # ONBOARDING FLOW (not yet completed)

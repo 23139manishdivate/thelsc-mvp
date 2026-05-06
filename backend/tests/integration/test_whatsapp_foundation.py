@@ -325,10 +325,10 @@ class WhatsAppProcessorAsyncTests(unittest.IsolatedAsyncioTestCase):
                 customer_mapping=mapping,
             )
 
-            self.assertTrue(mapping.onboarding_completed)
+            self.assertFalse(mapping.onboarding_completed)
             self.assertEqual(str(mapping.default_vendor_id), "vendor-1")
-            self.assertEqual(conversation.customer_state, "ready")
-            self.assertEqual(intents[0].message_type, "interactive_button")
+            self.assertEqual(conversation.customer_state, "awaiting_address")
+            self.assertEqual(intents[0].message_type, "text")
 
     async def test_customer_handler_accepts_interactive_show_menu_button(self):
         async with self.session_factory() as session:
@@ -389,6 +389,41 @@ class WhatsAppProcessorAsyncTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(conversation.customer_state, "browsing_menu")
             self.assertEqual(intents[0].message_type, "interactive_list")
             self.assertIn("Veg Thali", intents[0].text_body)
+
+    async def test_customer_help_is_available_during_onboarding(self):
+        async with self.session_factory() as session:
+            conversation = WhatsAppConversation(
+                phone_number="919876543210",
+                role="customer",
+                customer_state="awaiting_pincode",
+            )
+            mapping = WhatsAppCustomerMapping(
+                phone_number="919876543210",
+                onboarding_completed=False,
+                opt_in_status="unknown",
+            )
+            session.add_all([conversation, mapping])
+            await session.flush()
+
+            inbound = CanonicalInboundMessage(
+                role="customer",
+                from_phone="919876543210",
+                meta_message_id="wamid-help-onboarding",
+                message_type="text",
+                text_body="HELP",
+                raw_payload={},
+            )
+
+            intents = await handle_customer_message(
+                session,
+                inbound=inbound,
+                conversation=conversation,
+                customer_mapping=mapping,
+            )
+
+            self.assertEqual(len(intents), 1)
+            self.assertIn("Available Commands", intents[0].text_body)
+            self.assertEqual(conversation.customer_state, "awaiting_pincode")
 
     async def test_customer_handler_moves_menu_selection_to_meal_choice(self):
         async with self.session_factory() as session:
@@ -823,6 +858,67 @@ class WhatsAppProcessorAsyncTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(conversation.pending_action, "rejected:60000000-0000-0000-0000-000000000003")
             self.assertIn("Send the rejection reason", intents[0].text_body)
 
+    async def test_vendor_cancel_prompt_sets_pending_action(self):
+        async with self.session_factory() as session:
+            vendor = Vendor(
+                id="00000000-0000-0000-0000-000000000009",
+                user_id="40000000-0000-0000-0000-000000000009",
+                business_name="Ops Kitchen 9",
+                address="Addr",
+                service_areas=["560001"],
+                is_active=True,
+            )
+            customer = User(
+                id="50000000-0000-0000-0000-000000000009",
+                email="ops9.customer@example.com",
+                name="Ops Customer 9",
+                role="customer",
+            )
+            session.add_all([vendor, customer])
+            await session.flush()
+
+            vendor_profile = WhatsAppVendorProfile(
+                vendor_id="00000000-0000-0000-0000-000000000009",
+                phone_number="919999000009",
+                current_state="ready_for_orders",
+            )
+            conversation = WhatsAppConversation(
+                phone_number="919999000009",
+                role="vendor",
+                vendor_state="ready_for_orders",
+                vendor_id="00000000-0000-0000-0000-000000000009",
+            )
+            order = Order(
+                id="60000000-0000-0000-0000-000000000009",
+                customer_id="50000000-0000-0000-0000-000000000009",
+                vendor_id="00000000-0000-0000-0000-000000000009",
+                status="accepted",
+                total_amount=210,
+                meal_type="lunch",
+            )
+            session.add_all([vendor_profile, conversation, order])
+            await session.flush()
+
+            inbound = CanonicalInboundMessage(
+                role="vendor",
+                from_phone="919999000009",
+                meta_message_id="wamid-vendor-cancel-prompt",
+                message_type="interactive_button",
+                interactive_id="vendor_order_prompt:cancelled_by_vendor:60000000-0000-0000-0000-000000000009",
+                interactive_title="Cancel",
+                raw_payload={},
+            )
+
+            intents = await handle_vendor_message(
+                session,
+                inbound=inbound,
+                conversation=conversation,
+                vendor_profile=vendor_profile,
+            )
+
+            self.assertEqual(conversation.pending_action, "cancelled_by_vendor:60000000-0000-0000-0000-000000000009")
+            self.assertIn("cancellation reason", intents[0].text_body.lower())
+
     async def test_vendor_reason_text_completes_rejection(self):
         async with self.session_factory() as session:
             vendor = Vendor(
@@ -884,6 +980,70 @@ class WhatsAppProcessorAsyncTests(unittest.IsolatedAsyncioTestCase):
             await session.refresh(order)
             self.assertEqual(order.status, "rejected")
             self.assertEqual(order.cancellation_reason, "Kitchen closed today")
+            self.assertIsNone(conversation.pending_action)
+            self.assertIn("Reason saved", intents[0].text_body)
+
+    async def test_vendor_reason_text_completes_cancellation(self):
+        async with self.session_factory() as session:
+            vendor = Vendor(
+                id="00000000-0000-0000-0000-000000000010",
+                user_id="40000000-0000-0000-0000-000000000010",
+                business_name="Ops Kitchen 10",
+                address="Addr",
+                service_areas=["560001"],
+                is_active=True,
+            )
+            customer = User(
+                id="50000000-0000-0000-0000-000000000010",
+                email="ops10.customer@example.com",
+                name="Ops Customer 10",
+                role="customer",
+            )
+            session.add_all([vendor, customer])
+            await session.flush()
+
+            vendor_profile = WhatsAppVendorProfile(
+                vendor_id="00000000-0000-0000-0000-000000000010",
+                phone_number="919999000010",
+                current_state="ready_for_orders",
+            )
+            conversation = WhatsAppConversation(
+                phone_number="919999000010",
+                role="vendor",
+                vendor_state="ready_for_orders",
+                vendor_id="00000000-0000-0000-0000-000000000010",
+                pending_action="cancelled_by_vendor:60000000-0000-0000-0000-000000000010",
+            )
+            order = Order(
+                id="60000000-0000-0000-0000-000000000010",
+                customer_id="50000000-0000-0000-0000-000000000010",
+                vendor_id="00000000-0000-0000-0000-000000000010",
+                status="accepted",
+                total_amount=260,
+                meal_type="dinner",
+            )
+            session.add_all([vendor_profile, conversation, order])
+            await session.flush()
+
+            inbound = CanonicalInboundMessage(
+                role="vendor",
+                from_phone="919999000010",
+                meta_message_id="wamid-vendor-cancel-reason",
+                message_type="text",
+                text_body="Kitchen closed early",
+                raw_payload={},
+            )
+
+            intents = await handle_vendor_message(
+                session,
+                inbound=inbound,
+                conversation=conversation,
+                vendor_profile=vendor_profile,
+            )
+
+            await session.refresh(order)
+            self.assertEqual(order.status, "cancelled_by_vendor")
+            self.assertEqual(order.cancellation_reason, "Kitchen closed early")
             self.assertIsNone(conversation.pending_action)
             self.assertIn("Reason saved", intents[0].text_body)
 

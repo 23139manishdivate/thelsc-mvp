@@ -17,8 +17,6 @@ type UserRole = 'customer' | 'vendor';
 interface SignUpFormProps {
     /** Pre-selected role (skips role selection step) */
     defaultRole?: UserRole;
-    /** Where to redirect after successful sign-up */
-    redirectTo?: string;
 }
 
 interface RoleOption {
@@ -55,7 +53,7 @@ const roleOptions: RoleOption[] = [
  * 
  * Note: Google OAuth is NOT available on sign-up to ensure phone number collection.
  */
-export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
+export function SignUpForm({ defaultRole }: SignUpFormProps) {
     const { isLoaded, signUp, setActive } = useSignUp();
     const router = useRouter();
 
@@ -71,12 +69,6 @@ export function SignUpForm({ defaultRole, redirectTo }: SignUpFormProps) {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
     const [fieldErrors, setFieldErrors] = useState<{ [key: string]: string }>({});
-
-    // Get redirect URL based on role
-    const getRedirectUrl = useCallback(() => {
-        if (redirectTo) return redirectTo;
-        return selectedRole === 'vendor' ? '/vendor' : '/customer';
-    }, [redirectTo, selectedRole]);
 
     // Validate phone number (10 digits for Indian numbers)
     const validatePhone = (phoneNumber: string): boolean => {

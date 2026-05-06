@@ -204,6 +204,7 @@ async def get_customer_orders(
             id=order.id,
             customer_id=order.customer_id,
             vendor_id=order.vendor_id,
+            vendor_name=vendor.business_name,
             status=order.status,
             total_amount=order.total_amount,
             order_date=order.order_date,
