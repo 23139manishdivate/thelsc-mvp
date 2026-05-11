@@ -97,6 +97,18 @@ async def update_vendor_order_status_service(
     except ModuleNotFoundError:
         pass
 
+    # Cross-channel: notify customer via WhatsApp when vendor changes status via website
+    try:
+        from src.modules.whatsapp.services.notification_bridge import notify_customer_via_whatsapp
+        await notify_customer_via_whatsapp(
+            db,
+            order=order,
+            event_type=new_status,
+            reason=update.cancellation_reason or "",
+        )
+    except Exception:
+        pass  # WhatsApp notification is best-effort
+
     await db.flush()
     await db.refresh(order)
     return order

@@ -141,6 +141,8 @@ def apply_inbound_state_transition(
             conversation.customer_state = "pending_payment"
         elif normalized_text in {"change vendor", "switch vendor"}:
             conversation.customer_state = "switching_vendor"
+        elif normalized_text in {"cancel", "cancel order", "cancel my order"}:
+            conversation.customer_state = "ready"  # Handler will manage the cancel flow
         else:
             conversation.customer_state = conversation.customer_state or "ready"
     else:

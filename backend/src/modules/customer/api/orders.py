@@ -428,6 +428,13 @@ async def cancel_order(
     notification_service = NotificationService(db)
     await notification_service.notify_order_cancelled_by_customer(order, user, vendor, background_tasks)
     
+    # Cross-channel: notify vendor via WhatsApp
+    try:
+        from src.modules.whatsapp.services.notification_bridge import notify_vendor_via_whatsapp
+        await notify_vendor_via_whatsapp(db, order=order, event_type="cancelled_by_customer")
+    except Exception:
+        pass  # WhatsApp notification is best-effort
+    
     await db.commit()
     await db.refresh(order)
     
