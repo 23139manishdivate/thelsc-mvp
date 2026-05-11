@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -61,7 +63,8 @@ async def _build_vendor_status_summary(db: AsyncSession, vendor_id: str) -> str:
         f"📋 Today's queue ({total} orders):\n"
         f"⏳ Pending: {counts.get('pending', 0)}\n"
         f"✅ Accepted: {counts.get('accepted', 0)}\n"
-        f"✅ Delivered: {counts.get('delivered', 0)}"
+        f"✅ Delivered: {counts.get('delivered', 0)}\n"
+        f"❌ Cancelled: {counts.get('cancelled_by_customer', 0) + counts.get('cancelled_by_vendor', 0) + counts.get('rejected', 0)}"
     )
 
 
@@ -618,6 +621,7 @@ async def handle_vendor_message(
                     "• ORDERS — detailed active order list\n"
                     "• ACCEPT ALL — accept all pending orders\n"
                     "• DELIVER ALL — mark all accepted as delivered\n"
+                    "• CANCEL #id — cancel a specific order\n"
                     "• BILL — today's revenue + customer breakdown\n"
                     "• PAUSE — pause new order intake\n"
                     "• RESUME — resume order intake\n\n"
@@ -696,8 +700,104 @@ async def handle_vendor_message(
             return [OutboundMessageIntent(text_body="Could not load your vendor account.")]
         return await _accept_all_pending_orders(db, vendor=vendor, vendor_profile=vendor_profile)
 
+    if intent == "cancel_order":
+        return await _handle_vendor_cancel_command(
+            db,
+            text=inbound.text_body or "",
+            vendor_profile=vendor_profile,
+            conversation=conversation,
+        )
+
     return [
         OutboundMessageIntent(
             text_body="I didn't understand that. Type HELP for a list of commands, or tap the action buttons below any order."
+        )
+    ]
+
+
+async def _handle_vendor_cancel_command(
+    db: AsyncSession,
+    *,
+    text: str,
+    vendor_profile: WhatsAppVendorProfile,
+    conversation: WhatsAppConversation,
+) -> list[OutboundMessageIntent]:
+    """Handle 'CANCEL #order_id' text command from vendor."""
+    # Extract order ID fragment from text (e.g., 'cancel abc12345' or 'cancel #abc12345')
+    parts = text.strip().lower().split(None, 1)
+    order_fragment = parts[1].lstrip("#").strip() if len(parts) > 1 else ""
+
+    today = get_ist_now().date()
+    vendor_result = await db.execute(select(Vendor).where(Vendor.id == vendor_profile.vendor_id))
+    vendor = vendor_result.scalar_one_or_none()
+    if vendor is None:
+        return [OutboundMessageIntent(text_body="Could not load your vendor account.")]
+
+    if order_fragment:
+        # Try to find order matching the fragment
+        result = await db.execute(
+            select(Order)
+            .where(
+                Order.vendor_id == vendor.id,
+                Order.status.in_(["pending", "accepted"]),
+                func.date(Order.order_date) == today,
+            )
+            .order_by(Order.order_date.asc())
+        )
+        all_orders = result.scalars().all()
+        matched = [o for o in all_orders if str(o.id).startswith(order_fragment)]
+
+        if not matched:
+            return [OutboundMessageIntent(text_body=f"No active order found matching '#{order_fragment}'. Type ORDERS to see your active orders.")]
+
+        if len(matched) > 1:
+            return [OutboundMessageIntent(text_body=f"Multiple orders match '#{order_fragment}'. Please use a longer ID prefix, or use the Cancel button on a specific order.")]
+
+        order = matched[0]
+        # Set pending action to collect reason
+        conversation.pending_action = f"cancelled_by_vendor:{order.id}"
+        customer_name = await _customer_display_name(db, order)
+        return [
+            OutboundMessageIntent(
+                text_body=(
+                    f"Cancelling order {str(order.id)[:8]} | {customer_name} | "
+                    f"{order.meal_type.title()} | Rs {order.total_amount}\n\n"
+                    f"Please send the cancellation reason:"
+                )
+            )
+        ]
+
+    # No order ID given — show the next cancellable order with buttons
+    result = await db.execute(
+        select(Order)
+        .where(
+            Order.vendor_id == vendor.id,
+            func.date(Order.order_date) == today,
+            Order.status.in_(["pending", "accepted"]),
+        )
+        .order_by(Order.order_date.asc())
+    )
+    orders = result.scalars().all()
+
+    if not orders:
+        return [OutboundMessageIntent(text_body="No active orders to cancel right now. 🎉")]
+
+    order = orders[0]
+    customer_name = await _customer_display_name(db, order)
+    buttons = [
+        {"id": f"vendor_order_prompt:cancelled_by_vendor:{order.id}", "title": "Cancel This"},
+    ]
+    if order.status == "pending":
+        buttons.insert(0, {"id": f"vendor_order:accepted:{order.id}", "title": "Accept Instead"})
+
+    return [
+        OutboundMessageIntent(
+            text_body=(
+                f"Next cancellable order: {str(order.id)[:8]} | "
+                f"{customer_name} | {order.meal_type.title()} | "
+                f"Rs {order.total_amount} | {order.status.title()}"
+            ),
+            message_type="interactive_button",
+            interactive_payload={"buttons": buttons},
         )
     ]
