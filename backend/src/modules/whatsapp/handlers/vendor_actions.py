@@ -25,7 +25,6 @@ _STATUS_CUSTOMER_MESSAGES = {
     "preparing": "Your order is now being prepared.",
     "dispatched": "Your order is on the way!",
     "delivered": "Your order has been delivered. Enjoy your meal!",
-    "rejected": "Unfortunately, your order has been rejected by the vendor.",
     "cancelled_by_vendor": "Your order has been cancelled by the vendor.",
     "failed_delivery": "Delivery for your order could not be completed.",
 }
@@ -235,7 +234,6 @@ def _vendor_order_buttons(order: Order) -> list[dict]:
     if order.status == "pending":
         return [
             {"id": f"vendor_order:accepted:{order.id}", "title": "Accept"},
-            {"id": f"vendor_order_prompt:rejected:{order.id}", "title": "Reject"},
             {"id": f"vendor_order_prompt:cancelled_by_vendor:{order.id}", "title": "Cancel"},
         ]
     if order.status == "accepted":
@@ -473,7 +471,7 @@ async def _notify_customer_status_change(
     # Build the status message
     base_msg = _STATUS_CUSTOMER_MESSAGES.get(new_status, f"Your order status has been updated to: {new_status}")
     text = f"Order {str(order.id)[:8]} ({vendor_name}): {base_msg}"
-    if reason and new_status in {"rejected", "failed_delivery", "cancelled_by_vendor"}:
+    if reason and new_status in {"failed_delivery", "cancelled_by_vendor"}:
         text += f"\nReason: {reason}"
     if new_status == "delivered":
         text += "\n\nType 'bill' to see your running total."
@@ -496,14 +494,18 @@ async def handle_vendor_message(
     vendor_profile: WhatsAppVendorProfile,
 ) -> list[OutboundMessageIntent]:
 
-    # ── Handle pending reason collection (rejection/failed delivery) ──
+    # ── Handle pending reason collection (cancellation/failed delivery) ──
     if conversation.pending_action and (inbound.text_body or "").strip():
         try:
             pending_type, order_id = conversation.pending_action.split(":", 1)
         except ValueError:
             pending_type, order_id = "", ""
 
-        if pending_type in {"rejected", "failed_delivery", "cancelled_by_vendor"} and order_id:
+        # Remap legacy 'rejected' to 'cancelled_by_vendor' for unified flow
+        if pending_type == "rejected":
+            pending_type = "cancelled_by_vendor"
+
+        if pending_type in {"failed_delivery", "cancelled_by_vendor"} and order_id:
             vendor_result = await db.execute(select(Vendor).where(Vendor.id == vendor_profile.vendor_id))
             vendor = vendor_result.scalar_one_or_none()
             if vendor is None:
@@ -536,7 +538,7 @@ async def handle_vendor_message(
                 pass  # Customer notification is best-effort; vendor still sees confirmation
 
             follow_up = await _build_next_vendor_action(db, str(vendor_profile.vendor_id))
-            status_label = "rejected" if pending_type == "rejected" else "marked failed delivery" if pending_type == "failed_delivery" else "cancelled"
+            status_label = "marked failed delivery" if pending_type == "failed_delivery" else "cancelled"
             return [
                 OutboundMessageIntent(
                     text_body=f"✅ Order {str(order.id)[:8]} {status_label}. Reason saved: {reason}\n\nCustomer has been notified."
@@ -583,14 +585,15 @@ async def handle_vendor_message(
             *follow_up,
         ]
 
-    # ── Handle rejection/failed delivery reason prompt ──
+    # ── Handle cancellation/failed delivery reason prompt ──
     vendor_reason_prompt = _parse_vendor_reason_prompt(inbound)
     if vendor_reason_prompt:
         next_status, order_id = vendor_reason_prompt
-        conversation.pending_action = f"{next_status}:{order_id}"
+        # Remap legacy 'rejected' to 'cancelled_by_vendor'
         if next_status == "rejected":
-            prompt_text = f"Send the rejection reason for order {order_id[:8]}."
-        elif next_status == "cancelled_by_vendor":
+            next_status = "cancelled_by_vendor"
+        conversation.pending_action = f"{next_status}:{order_id}"
+        if next_status == "cancelled_by_vendor":
             prompt_text = f"Send the cancellation reason for order {order_id[:8]}."
         else:
             prompt_text = f"Send the failed delivery reason for order {order_id[:8]}."

@@ -110,7 +110,7 @@ async def notify_customer_via_whatsapp(
     """
     Send a WhatsApp notification to the customer when a web-based event occurs.
     
-    event_type: 'cancelled_by_vendor', 'accepted', 'rejected', 'delivered', etc.
+    event_type: 'cancelled_by_vendor', 'accepted', 'delivered', etc.
     """
     try:
         # Find customer's WhatsApp mapping
@@ -148,7 +148,6 @@ async def notify_customer_via_whatsapp(
             "preparing": "Your order is now being prepared. 👨‍🍳",
             "dispatched": "Your order is on the way! 🚗",
             "delivered": "Your order has been delivered. Enjoy your meal! 🍽️",
-            "rejected": "Unfortunately, your order has been rejected by the vendor.",
             "cancelled_by_vendor": "Your order has been cancelled by the vendor.",
             "failed_delivery": "Delivery for your order could not be completed.",
         }
@@ -159,7 +158,7 @@ async def notify_customer_via_whatsapp(
         )
         text = f"Order {str(order.id)[:8]} ({vendor_name}): {base_msg}"
 
-        if reason and event_type in {"rejected", "failed_delivery", "cancelled_by_vendor"}:
+        if reason and event_type in {"failed_delivery", "cancelled_by_vendor"}:
             text += f"\nReason: {reason}"
         if event_type == "delivered":
             text += "\n\nType 'bill' to see your running total."
