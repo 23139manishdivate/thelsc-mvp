@@ -11,7 +11,7 @@ from src.shared.timezone import get_ist_now
 
 
 VENDOR_VALID_TRANSITIONS = {
-    "pending": {"accepted", "rejected", "cancelled_by_vendor"},
+    "pending": {"accepted", "cancelled_by_vendor"},
     "accepted": {"preparing", "dispatched", "delivered", "cancelled_by_vendor"},
     "preparing": {"dispatched", "delivered", "cancelled_by_vendor"},
     "dispatched": {"delivered", "failed_delivery"},
@@ -42,7 +42,7 @@ async def update_vendor_order_status_service(
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
 
-    if order.status in ("cancelled_by_customer", "cancelled_by_vendor", "cancelled", "rejected", "failed_delivery"):
+    if order.status in ("cancelled_by_customer", "cancelled_by_vendor", "cancelled", "failed_delivery"):
         raise HTTPException(status_code=400, detail="Cannot update status of a terminal order")
 
     if order.status == "delivered":
@@ -52,6 +52,8 @@ async def update_vendor_order_status_service(
     new_status = update.status
     if new_status == "cancelled":
         new_status = "cancelled_by_vendor"
+    if new_status == "rejected":
+        new_status = "cancelled_by_vendor"
 
     valid_next_states = VENDOR_VALID_TRANSITIONS.get(current_status, set())
     if new_status not in valid_next_states:
@@ -60,14 +62,14 @@ async def update_vendor_order_status_service(
             detail=f"Invalid status transition from '{current_status}' to '{new_status}'. Valid transitions: {valid_next_states}",
         )
 
-    if new_status in ("cancelled_by_vendor", "rejected", "failed_delivery") and not update.cancellation_reason:
+    if new_status in ("cancelled_by_vendor", "failed_delivery") and not update.cancellation_reason:
         raise HTTPException(
             status_code=400,
-            detail="cancellation_reason is required when cancelling, rejecting, or marking a failed delivery",
+            detail="cancellation_reason is required when cancelling or marking a failed delivery",
         )
 
     order.status = new_status
-    if new_status in ("cancelled_by_vendor", "rejected", "failed_delivery"):
+    if new_status in ("cancelled_by_vendor", "failed_delivery"):
         order.cancellation_reason = update.cancellation_reason
         order.cancelled_by = vendor.user_id
         order.cancelled_at = get_ist_now()
@@ -88,8 +90,6 @@ async def update_vendor_order_status_service(
             await notification_service.notify_order_failed_delivery(
                 order, vendor, update.cancellation_reason or "", background_tasks
             )
-        elif new_status == "rejected":
-            await notification_service.notify_order_rejected(order, vendor, update.cancellation_reason or "", background_tasks)
         elif new_status == "cancelled_by_vendor":
             await notification_service.notify_order_cancelled_by_vendor(
                 order, vendor, update.cancellation_reason or "", background_tasks

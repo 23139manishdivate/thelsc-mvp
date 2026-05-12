@@ -392,7 +392,7 @@ async def _notify_vendor_new_order(
         interactive_payload={
             "buttons": [
                 {"id": f"vendor_order:accepted:{order.id}", "title": "Accept"},
-                {"id": f"vendor_order_prompt:rejected:{order.id}", "title": "Reject"},
+                {"id": f"vendor_order_prompt:cancelled_by_vendor:{order.id}", "title": "Cancel"},
             ]
         },
     )
