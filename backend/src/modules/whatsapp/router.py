@@ -1,3 +1,4 @@
+from asyncio import create_task as _create_task
 from datetime import datetime
 from typing import Optional
 
@@ -13,7 +14,7 @@ from src.core.config import (
     META_VERIFY_TOKEN,
     WHATSAPP_TEST_SEND_SECRET,
 )
-from src.core.database import get_db
+from src.core.database import get_db, AsyncSessionLocal
 from src.modules.whatsapp import models as whatsapp_models  # noqa: F401
 from src.modules.whatsapp.schemas import (
     WhatsAppOutboundTestRequest,
@@ -25,6 +26,10 @@ from src.modules.whatsapp.services.gateway import meta_send_configured, send_met
 from src.modules.whatsapp.services.event_store import mark_webhook_event_processed, persist_webhook_event
 from src.modules.whatsapp.services.processor import process_webhook_event
 from src.modules.whatsapp.services.gateway import verify_meta_signature
+
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/whatsapp", tags=["WhatsApp"])
 
@@ -101,6 +106,49 @@ async def whatsapp_test_send(
         ) from exc
 
 
+async def _process_webhook_in_background(event_id: str, is_duplicate: bool) -> None:
+    """
+    Background task that processes a persisted webhook event using its own
+    database session.  Runs outside the HTTP request lifecycle so the webhook
+    can return 200 immediately.
+    """
+    if is_duplicate:
+        return
+
+    async with AsyncSessionLocal() as db:
+        try:
+            from sqlalchemy import select
+            from src.modules.whatsapp.models import WhatsAppWebhookEvent
+
+            result = await db.execute(
+                select(WhatsAppWebhookEvent).where(WhatsAppWebhookEvent.id == event_id)
+            )
+            event = result.scalar_one_or_none()
+            if not event:
+                logger.error(f"Background processor: event {event_id} not found in DB")
+                return
+
+            await process_webhook_event(db, event=event)
+        except Exception as exc:
+            logger.error(f"Background webhook processing failed for event {event_id}: {exc}", exc_info=True)
+            try:
+                # Re-fetch the event in case the session was invalidated by rollback
+                result = await db.execute(
+                    select(WhatsAppWebhookEvent).where(WhatsAppWebhookEvent.id == event_id)
+                )
+                event = result.scalar_one_or_none()
+                if event:
+                    await mark_webhook_event_processed(
+                        db,
+                        event=event,
+                        status="failed",
+                        error_message=str(exc),
+                    )
+                    await db.commit()
+            except Exception as mark_exc:
+                logger.error(f"Failed to mark event {event_id} as failed: {mark_exc}")
+
+
 @router.post("/webhook", response_model=WhatsAppWebhookAck)
 async def receive_whatsapp_webhook(
     request: Request,
@@ -115,33 +163,81 @@ async def receive_whatsapp_webhook(
 
     payload = await request.json()
     headers = {key: value for key, value in request.headers.items()}
+
+    # Persist the raw event (fast — just an INSERT + flush).
+    # This is the only synchronous DB work in the webhook handler.
     event, duplicate = await persist_webhook_event(
         db,
         payload=payload,
         headers=headers,
         signature_valid=signature_valid,
     )
+    # Commit the event persistence so the background task can read it
+    await db.commit()
 
-    processed_messages = 0
-    ignored_messages = 0
-    if not duplicate:
-        try:
-            summary = await process_webhook_event(db, event=event)
-            processed_messages = summary.processed
-            ignored_messages = summary.ignored
-        except Exception as exc:
-            await mark_webhook_event_processed(
-                db,
-                event=event,
-                status="failed",
-                error_message=str(exc),
-            )
-            raise
+    # Spawn background processing and return 200 immediately.
+    # Meta requires acknowledgement within 20 seconds; processing
+    # (handler logic, outbound API calls) can take much longer under load.
+    _create_task(_process_webhook_in_background(str(event.id), duplicate))
 
     return WhatsAppWebhookAck(
         status="accepted",
         event_id=str(event.id),
         duplicate=duplicate,
-        processed_messages=processed_messages,
-        ignored_messages=ignored_messages,
+        processed_messages=0,
+        ignored_messages=0,
     )
+
+
+# =====================================================================
+# Retry sweep for failed outbound messages (vendor notifications, etc.)
+# =====================================================================
+
+
+@router.post("/retry-failed", include_in_schema=False)
+async def retry_failed_messages(
+    db: AsyncSession = Depends(get_db),
+    x_whatsapp_test_secret: Optional[str] = Header(default=None, alias="X-WhatsApp-Test-Secret"),
+):
+    """
+    Manually trigger a retry sweep for failed outbound messages.
+    Protected by the same secret as the test-send endpoint.
+    Can be called by a cron job, a monitoring system, or manually.
+    """
+    if WHATSAPP_TEST_SEND_SECRET and x_whatsapp_test_secret != WHATSAPP_TEST_SEND_SECRET:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid secret",
+        )
+
+    from src.modules.whatsapp.services.dispatcher import retry_failed_outbound_messages
+    summary = await retry_failed_outbound_messages(db)
+    return {"status": "completed", **summary}
+
+
+async def _periodic_retry_sweep() -> None:
+    """
+    Background loop that retries failed outbound messages every 5 minutes.
+    This is the automatic safety net — vendor notifications that failed on the
+    first attempt get retried without manual intervention.
+    """
+    import asyncio
+    # Wait 60 seconds after startup before the first sweep
+    await asyncio.sleep(60)
+    while True:
+        try:
+            async with AsyncSessionLocal() as db:
+                from src.modules.whatsapp.services.dispatcher import retry_failed_outbound_messages
+                summary = await retry_failed_outbound_messages(db)
+                if summary.get("retried", 0) > 0:
+                    logger.info(f"Periodic retry sweep: {summary}")
+        except Exception as exc:
+            logger.warning(f"Periodic retry sweep error (non-fatal): {exc}")
+        await asyncio.sleep(300)  # 5 minutes
+
+
+def start_retry_sweep_background() -> None:
+    """Start the periodic retry sweep. Call once at application startup."""
+    _create_task(_periodic_retry_sweep())
+    logger.info("WhatsApp outbound retry sweep scheduled (every 5 minutes)")
+

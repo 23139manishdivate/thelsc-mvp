@@ -365,6 +365,13 @@ async def startup():
         except Exception as e:
             logger.warning(f"Could not start notification scheduler: {e}")
 
+    # Start the WhatsApp outbound retry sweep (retries failed vendor notifications)
+    try:
+        from src.modules.whatsapp.router import start_retry_sweep_background
+        start_retry_sweep_background()
+    except Exception as e:
+        logger.warning(f"Could not start WhatsApp retry sweep: {e}")
+
 
 @app.on_event("shutdown")
 async def shutdown():
