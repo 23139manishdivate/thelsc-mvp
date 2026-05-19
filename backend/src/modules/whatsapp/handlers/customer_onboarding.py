@@ -286,9 +286,49 @@ async def _ensure_user_and_profile(
                 await db.flush()
             return user, profile
 
-    # Auto-create User from WhatsApp phone number
-    user_id = str(uuid.uuid4()) if not is_postgres else uuid.uuid4()
+    # --- Identity merge: check if a user already exists with this phone ---
+    # Try multiple phone formats to catch web-registered users (e.g., +919876543210, 919876543210, 9876543210)
     clean_phone = phone_number.lstrip("+")
+    phone_variants = [phone_number, clean_phone]
+    if len(clean_phone) == 12 and clean_phone.startswith("91"):
+        phone_variants.append(clean_phone[2:])            # bare 10-digit
+        phone_variants.append(f"+{clean_phone}")           # +91...
+    elif len(clean_phone) == 10:
+        phone_variants.append(f"91{clean_phone}")          # 91...
+        phone_variants.append(f"+91{clean_phone}")         # +91...
+
+    from sqlalchemy import or_
+    existing_user_result = await db.execute(
+        select(User).where(
+            or_(*[User.phone == variant for variant in phone_variants]),
+            User.role == "customer",
+        )
+    )
+    existing_user = existing_user_result.scalar_one_or_none()
+
+    if existing_user:
+        # Found an existing user (likely registered via website) — link them
+        user = existing_user
+        profile_result = await db.execute(
+            select(CustomerProfile).where(CustomerProfile.user_id == user.id)
+        )
+        profile = profile_result.scalar_one_or_none()
+        if not profile:
+            profile = CustomerProfile(
+                id=str(uuid.uuid4()) if not is_postgres else uuid.uuid4(),
+                user_id=user.id,
+                current_address="Address not set",
+                default_vendor_id=customer_mapping.default_vendor_id,
+            )
+            db.add(profile)
+            await db.flush()
+
+        customer_mapping.user_id = user.id
+        customer_mapping.customer_profile_id = profile.id
+        return user, profile
+
+    # No existing user found — auto-create User from WhatsApp phone number
+    user_id = str(uuid.uuid4()) if not is_postgres else uuid.uuid4()
     user = User(
         id=user_id,
         email=f"wa_{clean_phone}@thelsc.in",
