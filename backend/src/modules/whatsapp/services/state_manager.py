@@ -1,3 +1,4 @@
+from datetime import timedelta
 from typing import Optional
 
 from sqlalchemy import select
@@ -102,6 +103,12 @@ async def get_or_create_conversation(
     if vendor_profile:
         vendor_profile.last_inbound_at = inbound.timestamp or now
         vendor_profile.updated_at = now
+
+    # Track the 24-hour Meta service window for customer conversations.
+    # Free-form messages can only be sent within this window; after expiry,
+    # only pre-approved templates are allowed.
+    if inbound.role == "customer" and inbound.message_type != "status":
+        conversation.service_window_open_until = now + timedelta(hours=24)
 
     return conversation, customer_mapping, vendor_profile
 
