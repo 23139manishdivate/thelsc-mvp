@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Dict
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from src.modules.vendor.services.order_status_service import update_vendor_order_status_service
 from src.modules.whatsapp.models import (
@@ -67,6 +69,51 @@ async def _build_vendor_status_summary(db: AsyncSession, vendor_id: str) -> str:
     )
 
 
+async def _bulk_load_customer_labels(
+    db: AsyncSession,
+    customer_ids: list,
+) -> Dict[str, tuple[str, str]]:
+    """
+    Pre-load customer display names and phone labels for a batch of customer IDs.
+    Returns a dict of {str(customer_id): (display_name, phone_label)}.
+    This replaces the per-order N+1 queries with 2 bulk queries total.
+    """
+    if not customer_ids:
+        return {}
+
+    # Bulk load users
+    user_result = await db.execute(
+        select(User).where(User.id.in_(customer_ids))
+    )
+    users_by_id = {str(u.id): u for u in user_result.scalars().all()}
+
+    # Bulk load WA mappings
+    mapping_result = await db.execute(
+        select(WhatsAppCustomerMapping).where(
+            WhatsAppCustomerMapping.user_id.in_(customer_ids)
+        )
+    )
+    mappings_by_uid = {str(m.user_id): m for m in mapping_result.scalars().all()}
+
+    labels: Dict[str, tuple[str, str]] = {}
+    for cid_raw in customer_ids:
+        cid = str(cid_raw)
+        user = users_by_id.get(cid)
+        mapping = mappings_by_uid.get(cid)
+        phone_label = f"...{mapping.phone_number[-4:]}" if mapping else ""
+
+        if user and user.name:
+            display_name = user.name
+        elif mapping:
+            display_name = f"Customer {phone_label}"
+        else:
+            display_name = cid[:8]
+
+        labels[cid] = (display_name, phone_label)
+
+    return labels
+
+
 async def _build_vendor_detailed_orders(db: AsyncSession, vendor_id: str) -> str:
     """Build a detailed list of all active (non-delivered, non-cancelled) orders for today."""
     today = get_ist_now().date()
@@ -84,6 +131,10 @@ async def _build_vendor_detailed_orders(db: AsyncSession, vendor_id: str) -> str
     if not orders:
         return "No active orders right now. 🎉"
 
+    # Bulk-load all customer labels in 2 queries instead of 2 per order
+    customer_ids = list({order.customer_id for order in orders})
+    labels = await _bulk_load_customer_labels(db, customer_ids)
+
     status_emoji = {
         "pending": "⏳",
         "accepted": "✅",
@@ -91,26 +142,7 @@ async def _build_vendor_detailed_orders(db: AsyncSession, vendor_id: str) -> str
 
     lines = [f"📦 Active orders for today ({len(orders)}):"]
     for order in orders:
-        # Look up customer name and phone
-        customer_label = str(order.customer_id)[:8]
-        mapping_result = await db.execute(
-            select(WhatsAppCustomerMapping).where(
-                WhatsAppCustomerMapping.user_id == order.customer_id
-            )
-        )
-        mapping = mapping_result.scalar_one_or_none()
-        phone_label = f"...{mapping.phone_number[-4:]}" if mapping else ""
-
-        # Fetch actual customer name from User table
-        user_result = await db.execute(
-            select(User).where(User.id == order.customer_id)
-        )
-        cust_user = user_result.scalar_one_or_none()
-        if cust_user and cust_user.name:
-            customer_label = cust_user.name
-        elif mapping:
-            customer_label = f"Customer {phone_label}"
-
+        customer_label, phone_label = labels.get(str(order.customer_id), (str(order.customer_id)[:8], ""))
         emoji = status_emoji.get(order.status, "❓")
         lines.append(
             f"{emoji} #{str(order.id)[:8]} | {customer_label} ({phone_label}) | "
@@ -176,27 +208,16 @@ async def _vendor_bill_summary(db: AsyncSession, vendor_id: str) -> str:
     today_total = sum(order.total_amount or Decimal("0") for order in today_orders)
     today_count = len(today_orders)
 
+    # Pre-load all customer labels in 2 bulk queries (eliminates N+1)
+    customer_ids = list({order.customer_id for order in today_orders})
+    labels = await _bulk_load_customer_labels(db, customer_ids)
+
     # Per-customer breakdown for today
     customer_totals: dict[str, dict] = {}
     for order in today_orders:
         cid = str(order.customer_id)
         if cid not in customer_totals:
-            # Look up customer name and phone from mapping + User table
-            mapping_result = await db.execute(
-                select(WhatsAppCustomerMapping).where(
-                    WhatsAppCustomerMapping.user_id == order.customer_id
-                )
-            )
-            mapping = mapping_result.scalar_one_or_none()
-            phone_label = mapping.phone_number[-4:] if mapping else cid[:8]
-
-            # Get actual customer name
-            user_result = await db.execute(
-                select(User).where(User.id == order.customer_id)
-            )
-            cust_user = user_result.scalar_one_or_none()
-            name_label = cust_user.name if (cust_user and cust_user.name) else f"Customer ...{phone_label}"
-
+            name_label, phone_label = labels.get(cid, (cid[:8], cid[:8]))
             customer_totals[cid] = {"name": name_label, "phone": phone_label, "total": Decimal("0"), "count": 0}
         customer_totals[cid]["total"] += order.total_amount or Decimal("0")
         customer_totals[cid]["count"] += 1

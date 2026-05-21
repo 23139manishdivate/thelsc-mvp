@@ -42,8 +42,7 @@ async def persist_webhook_event(
         status="pending",
     )
     db.add(event)
-    await db.commit()
-    await db.refresh(event)
+    await db.flush()
     return event, False
 
 
@@ -57,6 +56,5 @@ async def mark_webhook_event_processed(
     event.status = status
     event.error_message = error_message
     event.processed_at = get_ist_now()
-    await db.commit()
-    await db.refresh(event)
+    await db.flush()
     return event
