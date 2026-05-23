@@ -1290,7 +1290,23 @@ async def _notify_vendor_customer_cancelled(
     )
     vendor_wa = vendor_profile_result.scalar_one_or_none()
     if not vendor_wa:
-        return
+        # Try to auto-create the vendor WhatsApp profile from the vendor's user phone
+        user_result = await db.execute(select(User).where(User.id == vendor.user_id))
+        v_user = user_result.scalar_one_or_none()
+        if not v_user or not v_user.phone:
+            return
+        clean_phone = v_user.phone.lstrip("+")
+        if len(clean_phone) == 10:
+            clean_phone = f"91{clean_phone}"
+        vendor_wa = WhatsAppVendorProfile(
+            id=str(uuid.uuid4()) if not is_postgres else uuid.uuid4(),
+            vendor_id=vendor.id,
+            phone_number=clean_phone,
+            display_name=vendor.business_name,
+            is_active=True,
+        )
+        db.add(vendor_wa)
+        await db.flush()
 
     vendor_conv_result = await db.execute(
         select(WhatsAppConversation).where(
@@ -1300,7 +1316,16 @@ async def _notify_vendor_customer_cancelled(
     )
     vendor_conv = vendor_conv_result.scalar_one_or_none()
     if not vendor_conv:
-        return
+        # Create vendor conversation on the fly so the cancellation is never dropped
+        vendor_conv = WhatsAppConversation(
+            phone_number=vendor_wa.phone_number,
+            role="vendor",
+            vendor_profile_id=vendor_wa.id,
+            vendor_id=vendor.id,
+            vendor_state="ready_for_orders",
+        )
+        db.add(vendor_conv)
+        await db.flush()
 
     # Look up customer name
     customer_name = "Unknown"
