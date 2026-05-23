@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import logging
+
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.whatsapp.handlers.customer_onboarding import handle_customer_message
@@ -15,6 +18,8 @@ from src.modules.whatsapp.services.state_manager import (
     get_or_create_conversation,
 )
 from src.shared.timezone import get_ist_now
+
+logger = logging.getLogger(__name__)
 
 
 async def process_webhook_event(
@@ -39,15 +44,31 @@ async def process_webhook_event(
                     summary.message_ids.append(str(updated_existing.id))
                     continue
 
-            result = await db.execute(
-                select(WhatsAppMessage).where(WhatsAppMessage.meta_message_id == inbound.meta_message_id)
-            )
-            existing_message = result.scalar_one_or_none()
-            if existing_message:
-                summary.ignored += 1
-                if str(existing_message.id) not in summary.message_ids:
-                    summary.message_ids.append(str(existing_message.id))
-                continue
+                # _apply_status_update found no matching outbound message.
+                # Before inserting a new row, guard against duplicate inserts
+                # (Meta commonly retries the same status event multiple times).
+                result = await db.execute(
+                    select(WhatsAppMessage).where(WhatsAppMessage.meta_message_id == inbound.meta_message_id)
+                )
+                existing_status_message = result.scalar_one_or_none()
+                if existing_status_message:
+                    summary.ignored += 1
+                    if str(existing_status_message.id) not in summary.message_ids:
+                        summary.message_ids.append(str(existing_status_message.id))
+                    continue
+                # Fall through to create a new inbound status record below.
+
+            else:
+                # Non-status messages: dedup by meta_message_id before inserting.
+                result = await db.execute(
+                    select(WhatsAppMessage).where(WhatsAppMessage.meta_message_id == inbound.meta_message_id)
+                )
+                existing_message = result.scalar_one_or_none()
+                if existing_message:
+                    summary.ignored += 1
+                    if str(existing_message.id) not in summary.message_ids:
+                        summary.message_ids.append(str(existing_message.id))
+                    continue
 
             conversation, customer_mapping, vendor_profile = await get_or_create_conversation(
                 db,
@@ -77,7 +98,21 @@ async def process_webhook_event(
                 read_at=inbound.timestamp if inbound.message_type == "status" and inbound.status_value == "read" else None,
             )
             db.add(message)
-            await db.flush()
+            try:
+                # Use a savepoint so that a concurrent-duplicate IntegrityError
+                # only rolls back this single INSERT, not the entire transaction.
+                async with db.begin_nested():
+                    await db.flush()
+            except IntegrityError:
+                # A concurrent webhook invocation already inserted a row with
+                # this meta_message_id.  The savepoint is automatically rolled
+                # back; the outer transaction is still healthy.
+                logger.warning(
+                    "Duplicate meta_message_id ignored (concurrent insert race): %s",
+                    inbound.meta_message_id,
+                )
+                summary.ignored += 1
+                continue
 
             outbound_intents = []
             if inbound.message_type == "status":
