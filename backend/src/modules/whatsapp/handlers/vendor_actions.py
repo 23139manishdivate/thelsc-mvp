@@ -655,6 +655,28 @@ async def handle_vendor_message(
             OutboundMessageIntent(text_body=await _vendor_bill_summary(db, str(vendor_profile.vendor_id)))
         ]
 
+    if intent == "unlink":
+        # Get the wa_vendor_profiles record
+        wa_prof_res = await db.execute(
+            select(WhatsAppVendorProfile).where(WhatsAppVendorProfile.phone_number == conversation.phone_number)
+        )
+        wa_prof = wa_prof_res.scalar_one_or_none()
+        
+        if wa_prof:
+            await db.delete(wa_prof)
+            
+        # Delete vendor conversation so the customer flow recreates it
+        await db.delete(conversation)
+        await db.flush()
+        
+        return [
+            OutboundMessageIntent(
+                text_body="✅ Your phone has been unlinked from the kitchen.\n\n"
+                          "You are now in Customer Mode. To browse menus or order food, type 'Hi'.\n"
+                          "To link a kitchen again, type 'Link Vendor'."
+            )
+        ]
+
     if intent == "pause":
         vendor_profile.current_state = "paused"
         conversation.vendor_state = "paused"

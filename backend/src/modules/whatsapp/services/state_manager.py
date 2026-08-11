@@ -129,7 +129,14 @@ def apply_inbound_state_transition(
             return
 
         # Don't override active flow states — let the handler manage them
-        active_flow_states = {"awaiting_address", "confirming_order", "awaiting_pincode", "awaiting_vendor_selection"}
+        active_flow_states = {
+            "awaiting_address",
+            "confirming_order",
+            "awaiting_pincode",
+            "awaiting_vendor_selection",
+            "awaiting_vendor_email",
+            "awaiting_vendor_password",
+        }
         if conversation.customer_state in active_flow_states:
             return
 
@@ -154,3 +161,33 @@ def apply_inbound_state_transition(
             conversation.vendor_state = "dispatching"
         else:
             conversation.vendor_state = conversation.vendor_state or (vendor_profile.current_state if vendor_profile else "idle")
+
+async def promote_conversation_to_vendor(
+    db: AsyncSession,
+    *,
+    conversation: WhatsAppConversation,
+    vendor_profile: WhatsAppVendorProfile,
+) -> WhatsAppConversation:
+    """
+    After a customer successfully links as a vendor:
+    1. Delete the old customer conversation
+    2. Create a new vendor conversation for the same phone
+    """
+    phone = conversation.phone_number
+    
+    # Delete old customer conversation
+    await db.delete(conversation)
+    await db.flush()
+    
+    # Create new vendor conversation
+    vendor_conv = WhatsAppConversation(
+        phone_number=phone,
+        role="vendor",
+        vendor_profile_id=vendor_profile.id,
+        vendor_id=vendor_profile.vendor_id,
+        vendor_state="idle",
+        last_message_at=get_ist_now(),
+    )
+    db.add(vendor_conv)
+    await db.flush()
+    return vendor_conv

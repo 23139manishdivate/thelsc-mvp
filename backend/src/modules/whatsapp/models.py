@@ -41,6 +41,8 @@ CUSTOMER_STATE_ENUM = Enum(
     "awaiting_pincode",
     "awaiting_vendor_selection",
     "awaiting_address",
+    "awaiting_vendor_email",
+    "awaiting_vendor_password",
     "ready",
     "browsing_menu",
     "confirming_order",
