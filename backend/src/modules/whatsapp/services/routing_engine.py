@@ -13,6 +13,8 @@ def detect_customer_intent(text: Optional[str]) -> str:
         return "greeting"
     if normalized in {"help"}:
         return "help"
+    if normalized in {"link vendor", "login vendor", "connect vendor", "vendor login"}:
+        return "link_vendor"
     if normalized in {"show menu", "menu"}:
         return "show_menu"
     if normalized in {"my bill", "bill"}:
@@ -42,6 +44,8 @@ def detect_vendor_intent(text: Optional[str]) -> str:
         return "status"
     if normalized in {"orders", "pending", "pending orders", "show orders"}:
         return "orders"
+    if normalized in {"unlink", "disconnect", "logout"}:
+        return "unlink"
     if normalized in {"bill", "my bill"}:
         return "bill"
     if normalized in {"pause", "pause orders", "pause today"}:

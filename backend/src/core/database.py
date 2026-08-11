@@ -1,3 +1,13 @@
+from pathlib import Path
+from dotenv import load_dotenv
+
+# Load .env so scripts and imports outside server.py also work
+_THIS_FILE = Path(__file__).resolve()
+_BACKEND_ROOT = _THIS_FILE.parents[2]
+_REPO_ROOT = _BACKEND_ROOT.parent
+load_dotenv(_REPO_ROOT / ".env")
+load_dotenv(_BACKEND_ROOT / ".env", override=True)
+
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker, declarative_base
 from sqlalchemy.pool import NullPool, StaticPool

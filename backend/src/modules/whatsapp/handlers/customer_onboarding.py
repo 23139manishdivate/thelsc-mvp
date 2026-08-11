@@ -448,6 +448,100 @@ async def _notify_vendor_new_order(
     return []
 
 
+async def _handle_link_vendor_start(conversation: WhatsAppConversation) -> list[OutboundMessageIntent]:
+    conversation.customer_state = "awaiting_vendor_email"
+    return [
+        OutboundMessageIntent(
+            text_body="🔗 *Vendor Account Linking*\n\nTo connect your WhatsApp to your kitchen account, please reply with your registered *Vendor Email Address*."
+        )
+    ]
+
+async def _handle_vendor_email_input(db: AsyncSession, email: str, conversation: WhatsAppConversation, customer_mapping: WhatsAppCustomerMapping) -> list[OutboundMessageIntent]:
+    email = (email or "").strip().lower()
+    user_res = await db.execute(select(User).where(User.email == email, User.role == "vendor"))
+    user = user_res.scalar_one_or_none()
+    
+    if not user:
+        return [
+            OutboundMessageIntent(
+                text_body=f"❌ No vendor account found with the email '{email}'.\n\nPlease check the spelling and try again, or type CANCEL to exit."
+            )
+        ]
+        
+    vendor_res = await db.execute(select(Vendor).where(Vendor.user_id == user.id))
+    vendor = vendor_res.scalar_one_or_none()
+    if not vendor:
+        return [
+            OutboundMessageIntent(
+                text_body=f"❌ Your account exists but no kitchen is registered yet. Please create a kitchen on the website first."
+            )
+        ]
+        
+    conversation.customer_state = "awaiting_vendor_password"
+    conversation.context_payload = {"linking_vendor_email": email}
+    
+    msg = f"✅ Found vendor account: *{vendor.business_name}*\n\n"
+    if user.hashed_password:
+        msg += "For security, please enter your account password."
+    else:
+        msg += "You signed up via Google/Social login. Please reply with SKIP to continue."
+        
+    return [OutboundMessageIntent(text_body=msg)]
+
+async def _handle_vendor_password_input(db: AsyncSession, password: str, conversation: WhatsAppConversation, customer_mapping: WhatsAppCustomerMapping) -> list[OutboundMessageIntent]:
+    password = (password or "").strip()
+    email = (conversation.context_payload or {}).get("linking_vendor_email")
+    if not email:
+        conversation.customer_state = "ready"
+        return [OutboundMessageIntent(text_body="Session expired. Please type LINK VENDOR again.")]
+        
+    user_res = await db.execute(select(User).where(User.email == email, User.role == "vendor"))
+    user = user_res.scalar_one_or_none()
+    
+    if user and user.hashed_password:
+        from src.modules.auth.password import verify_password
+        if not verify_password(password, user.hashed_password):
+            return [OutboundMessageIntent(text_body="❌ Incorrect password. Please try again, or type CANCEL to exit.")]
+            
+    # Complete the link
+    vendor_res = await db.execute(select(Vendor).where(Vendor.user_id == user.id))
+    vendor = vendor_res.scalar_one_or_none()
+    
+    # Check if a WhatsApp profile exists for this vendor
+    wa_prof_res = await db.execute(select(WhatsAppVendorProfile).where(WhatsAppVendorProfile.vendor_id == vendor.id))
+    wa_prof = wa_prof_res.scalar_one_or_none()
+    
+    if wa_prof and wa_prof.phone_number != conversation.phone_number:
+        return [OutboundMessageIntent(text_body="❌ This kitchen is already linked to a different WhatsApp number. Please contact support.")]
+        
+    if not wa_prof:
+        clean_phone = conversation.phone_number.lstrip("+")
+        wa_prof = WhatsAppVendorProfile(
+            id=str(uuid.uuid4()) if not is_postgres else uuid.uuid4(),
+            vendor_id=vendor.id,
+            phone_number=clean_phone,
+            display_name=vendor.business_name,
+            is_active=True
+        )
+        db.add(wa_prof)
+        await db.flush()
+        
+    # Promote to vendor
+    from src.modules.whatsapp.services.state_manager import promote_conversation_to_vendor
+    await promote_conversation_to_vendor(db, conversation=conversation, vendor_profile=wa_prof)
+    
+    return [
+        OutboundMessageIntent(
+            text_body=f"✅ *Success!* Your WhatsApp is now linked to *{vendor.business_name}*.\n\n"
+                      f"You are now in Vendor Mode. Here's what you can do:\n"
+                      f"• ORDERS — View pending orders\n"
+                      f"• STATUS — Today's summary\n"
+                      f"• BILL — Revenue report\n"
+                      f"• UNLINK — Switch back to customer mode\n\n"
+                      f"Type 'Hi' to get started!"
+        )
+    ]
+
 async def handle_customer_message(
     db: AsyncSession,
     *,
@@ -465,6 +559,21 @@ async def handle_customer_message(
     if action in {"show_menu", "my_bill", "change_vendor"}:
         detected_intent = action
 
+    # Cancel linking flow if requested
+    if conversation.customer_state in {"awaiting_vendor_email", "awaiting_vendor_password"}:
+        if text.strip().lower() == "cancel":
+            conversation.customer_state = "ready"
+            conversation.context_payload = {}
+            return [OutboundMessageIntent(text_body="Linking cancelled. You are in Customer Mode. Type 'Hi' for menu.")]
+
+    if conversation.customer_state == "awaiting_vendor_email":
+        return await _handle_vendor_email_input(db, text, conversation, customer_mapping)
+        
+    if conversation.customer_state == "awaiting_vendor_password":
+        return await _handle_vendor_password_input(db, text, conversation, customer_mapping)
+        
+    if detected_intent == "link_vendor":
+        return await _handle_link_vendor_start(conversation)
     # ── Handle interactive cancel buttons (confirm/abort) regardless of state ──
     if action and action.startswith("confirm_cancel:"):
         order_id = action.split(":", 1)[1]
