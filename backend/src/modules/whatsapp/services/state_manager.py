@@ -1,3 +1,4 @@
+from datetime import timedelta
 from typing import Optional
 
 from sqlalchemy import select
@@ -103,6 +104,12 @@ async def get_or_create_conversation(
         vendor_profile.last_inbound_at = inbound.timestamp or now
         vendor_profile.updated_at = now
 
+    # Track the 24-hour Meta service window for customer conversations.
+    # Free-form messages can only be sent within this window; after expiry,
+    # only pre-approved templates are allowed.
+    if inbound.role == "customer" and inbound.message_type != "status":
+        conversation.service_window_open_until = now + timedelta(hours=24)
+
     return conversation, customer_mapping, vendor_profile
 
 
@@ -148,6 +155,8 @@ def apply_inbound_state_transition(
             conversation.customer_state = "pending_payment"
         elif normalized_text in {"change vendor", "switch vendor"}:
             conversation.customer_state = "switching_vendor"
+        elif normalized_text in {"cancel", "cancel order", "cancel my order"}:
+            conversation.customer_state = "ready"  # Handler will manage the cancel flow
         else:
             conversation.customer_state = conversation.customer_state or "ready"
     else:

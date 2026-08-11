@@ -23,6 +23,8 @@ def detect_customer_intent(text: Optional[str]) -> str:
         return "change_vendor"
     if normalized in {"order status", "status", "my order"}:
         return "order_status"
+    if normalized in {"cancel", "cancel order", "cancel my order"}:
+        return "cancel_order"
     if normalized.isdigit() and len(normalized) in {1, 6}:
         return "numeric_input"
     return "unknown"
@@ -56,4 +58,6 @@ def detect_vendor_intent(text: Optional[str]) -> str:
         return "deliver_all"
     if normalized in {"accept all", "accept all orders"}:
         return "accept_all"
+    if normalized.startswith("cancel ") or normalized in {"cancel"}:
+        return "cancel_order"
     return "unknown"

@@ -797,7 +797,8 @@ class WhatsAppProcessorAsyncTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(order.status, "accepted")
             self.assertIn("updated to accepted", intents[0].text_body)
 
-    async def test_vendor_reject_prompt_sets_pending_action(self):
+    async def test_vendor_reject_prompt_remaps_to_cancel(self):
+        """Legacy 'rejected' interactive action should be remapped to 'cancelled_by_vendor'."""
         async with self.session_factory() as session:
             vendor = Vendor(
                 id="00000000-0000-0000-0000-000000000006",
@@ -855,8 +856,9 @@ class WhatsAppProcessorAsyncTests(unittest.IsolatedAsyncioTestCase):
                 vendor_profile=vendor_profile,
             )
 
-            self.assertEqual(conversation.pending_action, "rejected:60000000-0000-0000-0000-000000000003")
-            self.assertIn("Send the rejection reason", intents[0].text_body)
+            # Rejected should be remapped to cancelled_by_vendor
+            self.assertEqual(conversation.pending_action, "cancelled_by_vendor:60000000-0000-0000-0000-000000000003")
+            self.assertIn("cancellation reason", intents[0].text_body.lower())
 
     async def test_vendor_cancel_prompt_sets_pending_action(self):
         async with self.session_factory() as session:
@@ -919,7 +921,8 @@ class WhatsAppProcessorAsyncTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(conversation.pending_action, "cancelled_by_vendor:60000000-0000-0000-0000-000000000009")
             self.assertIn("cancellation reason", intents[0].text_body.lower())
 
-    async def test_vendor_reason_text_completes_rejection(self):
+    async def test_vendor_reason_text_completes_rejection_as_cancel(self):
+        """Legacy 'rejected' pending_action should be remapped and result in cancelled_by_vendor status."""
         async with self.session_factory() as session:
             vendor = Vendor(
                 id="00000000-0000-0000-0000-000000000007",
@@ -978,7 +981,8 @@ class WhatsAppProcessorAsyncTests(unittest.IsolatedAsyncioTestCase):
             )
 
             await session.refresh(order)
-            self.assertEqual(order.status, "rejected")
+            # Rejected is remapped to cancelled_by_vendor
+            self.assertEqual(order.status, "cancelled_by_vendor")
             self.assertEqual(order.cancellation_reason, "Kitchen closed today")
             self.assertIsNone(conversation.pending_action)
             self.assertIn("Reason saved", intents[0].text_body)

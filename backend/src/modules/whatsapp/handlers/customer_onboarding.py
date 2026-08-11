@@ -13,7 +13,7 @@ from src.modules.whatsapp.models import (
 )
 from src.modules.whatsapp.schemas import CanonicalInboundMessage, OutboundMessageIntent
 from src.modules.whatsapp.services.routing_engine import detect_customer_intent
-from src.shared.models import CustomerProfile, MenuItem, Order, User, Vendor, VendorAvailability, is_postgres
+from src.shared.models import CustomerProfile, MenuItem, Order, OrderItem, User, Vendor, VendorAvailability, is_postgres
 from src.shared.schemas import OrderCreate, OrderItemCreate
 from sqlalchemy.orm import selectinload as _selectinload
 from src.shared.timezone import get_ist_now
@@ -91,11 +91,12 @@ def _build_customer_help_intent(selected_vendor_name: str = "") -> OutboundMessa
         text_body=(
             "Help - Available Commands\n\n"
             f"{vendor_line}"
-            "• MENU - Browse today's menu and place orders\n"
-            "• BILL - View your bill summary (today + all-time)\n"
-            "• STATUS - Check your latest order status\n"
-            "• CHANGE VENDOR - Switch to a different kitchen\n"
-            "• HELP - Show this help message\n\n"
+            "• *MENU* — Browse today's menu \u0026 place orders\n"
+            "• *BILL* — View your bill summary (today + all-time)\n"
+            "• *STATUS* — Check your latest order status\n"
+            "• *CANCEL* — Cancel your latest pending order\n"
+            "• *CHANGE VENDOR* — Switch to a different kitchen\n"
+            "• *HELP* — Show this help message\n\n"
             "How to order:\n"
             "1. Type MENU to see available items\n"
             "2. Tap on an item to select it\n"
@@ -114,7 +115,7 @@ async def _discover_vendors_for_pincode(db: AsyncSession, pincode: str) -> list[
         query = query.where(cast(Vendor.service_areas, String).like(f'%"{pincode}"%'))
 
     result = await db.execute(query)
-    return result.scalars().all()
+    return list(result.scalars().all())
 
 
 async def _today_menu_lines(db: AsyncSession, vendor_id: str) -> list[str]:
@@ -285,9 +286,49 @@ async def _ensure_user_and_profile(
                 await db.flush()
             return user, profile
 
-    # Auto-create User from WhatsApp phone number
-    user_id = str(uuid.uuid4()) if not is_postgres else uuid.uuid4()
+    # --- Identity merge: check if a user already exists with this phone ---
+    # Try multiple phone formats to catch web-registered users (e.g., +919876543210, 919876543210, 9876543210)
     clean_phone = phone_number.lstrip("+")
+    phone_variants = [phone_number, clean_phone]
+    if len(clean_phone) == 12 and clean_phone.startswith("91"):
+        phone_variants.append(clean_phone[2:])            # bare 10-digit
+        phone_variants.append(f"+{clean_phone}")           # +91...
+    elif len(clean_phone) == 10:
+        phone_variants.append(f"91{clean_phone}")          # 91...
+        phone_variants.append(f"+91{clean_phone}")         # +91...
+
+    from sqlalchemy import or_
+    existing_user_result = await db.execute(
+        select(User).where(
+            or_(*[User.phone == variant for variant in phone_variants]),
+            User.role == "customer",
+        )
+    )
+    existing_user = existing_user_result.scalar_one_or_none()
+
+    if existing_user:
+        # Found an existing user (likely registered via website) — link them
+        user = existing_user
+        profile_result = await db.execute(
+            select(CustomerProfile).where(CustomerProfile.user_id == user.id)
+        )
+        profile = profile_result.scalar_one_or_none()
+        if not profile:
+            profile = CustomerProfile(
+                id=str(uuid.uuid4()) if not is_postgres else uuid.uuid4(),
+                user_id=user.id,
+                current_address="Address not set",
+                default_vendor_id=customer_mapping.default_vendor_id,
+            )
+            db.add(profile)
+            await db.flush()
+
+        customer_mapping.user_id = user.id
+        customer_mapping.customer_profile_id = profile.id
+        return user, profile
+
+    # No existing user found — auto-create User from WhatsApp phone number
+    user_id = str(uuid.uuid4()) if not is_postgres else uuid.uuid4()
     user = User(
         id=user_id,
         email=f"wa_{clean_phone}@thelsc.in",
@@ -391,7 +432,7 @@ async def _notify_vendor_new_order(
         interactive_payload={
             "buttons": [
                 {"id": f"vendor_order:accepted:{order.id}", "title": "Accept"},
-                {"id": f"vendor_order_prompt:rejected:{order.id}", "title": "Reject"},
+                {"id": f"vendor_order_prompt:cancelled_by_vendor:{order.id}", "title": "Cancel"},
             ]
         },
     )
@@ -533,6 +574,14 @@ async def handle_customer_message(
         
     if detected_intent == "link_vendor":
         return await _handle_link_vendor_start(conversation)
+    # ── Handle interactive cancel buttons (confirm/abort) regardless of state ──
+    if action and action.startswith("confirm_cancel:"):
+        order_id = action.split(":", 1)[1]
+        return await _execute_customer_cancel(db, inbound=inbound, conversation=conversation, customer_mapping=customer_mapping, order_id=order_id)
+
+    if action == "cancel_no":
+        conversation.customer_state = "ready"
+        return [OutboundMessageIntent(text_body="Cancellation aborted. Your order is still active. ✅")]
 
     if detected_intent == "help":
         selected_vendor_name = (conversation.context_payload or {}).get("selected_vendor_name", "")
@@ -702,6 +751,7 @@ async def handle_customer_message(
                     f"• *MENU* — Browse today's menu & place orders\n"
                     f"• *BILL* — View your bill summary (today + all-time)\n"
                     f"• *STATUS* — Check your latest order status\n"
+                    f"• *CANCEL* — Cancel your latest pending order\n"
                     f"• *CHANGE VENDOR* — Switch to a different kitchen\n"
                     f"• *HELP* — Show this help message\n\n"
                     f"💡 *How to order:*\n"
@@ -864,20 +914,36 @@ async def handle_customer_message(
         latest_order = latest_order_result.scalar_one_or_none()
         if latest_order:
             vendor_name = latest_order.vendor.business_name if latest_order.vendor else "Unknown"
-            intents.append(
-                OutboundMessageIntent(
-                    text_body=(
-                        f"Latest order ({str(latest_order.id)[:8]}):\n"
-                        f"Vendor: {vendor_name}\n"
-                        f"Status: {latest_order.status.replace('_', ' ').title()}\n"
-                        f"Meal: {latest_order.meal_type.title()}\n"
-                        f"Total: Rs {latest_order.total_amount}"
+            status_text = (
+                f"Latest order ({str(latest_order.id)[:8]}):\n"
+                f"Vendor: {vendor_name}\n"
+                f"Status: {latest_order.status.replace('_', ' ').title()}\n"
+                f"Meal: {latest_order.meal_type.title()}\n"
+                f"Total: Rs {latest_order.total_amount}"
+            )
+
+            # Show cancel button if order is still cancellable
+            if latest_order.status == "pending":
+                intents.append(
+                    OutboundMessageIntent(
+                        text_body=status_text,
+                        message_type="interactive_button",
+                        interactive_payload={
+                            "buttons": [
+                                {"id": f"confirm_cancel:{latest_order.id}", "title": "Cancel Order"},
+                                {"id": "show_menu", "title": "New Order"},
+                            ]
+                        },
                     )
                 )
-            )
+            else:
+                intents.append(OutboundMessageIntent(text_body=status_text))
         else:
             intents.append(OutboundMessageIntent(text_body="No orders found yet. Try ordering from the menu!"))
         return intents
+
+    if detected_intent == "cancel_order":
+        return await _handle_cancel_order_intent(db, conversation=conversation, customer_mapping=customer_mapping)
 
     if detected_intent == "change_vendor":
         pincode = customer_mapping.current_pincode
@@ -1087,7 +1153,14 @@ async def handle_customer_message(
                     f"Meal: {meal_choice.title()}\n"
                     f"Status: {order.status}\n"
                     f"Total: Rs {order.total_amount}"
-                )
+                ),
+                message_type="interactive_button",
+                interactive_payload={
+                    "buttons": [
+                        {"id": f"confirm_cancel:{order.id}", "title": "Cancel Order"},
+                        {"id": "show_menu", "title": "Order More"},
+                    ]
+                },
             )
         )
 
@@ -1104,7 +1177,263 @@ async def handle_customer_message(
     # --- Fallback ---
     intents.append(
         OutboundMessageIntent(
-            text_body="I didn't understand that. Type *HELP* for a list of commands, or try:\n• MENU — browse items\n• BILL — your bill\n• STATUS — order status"
+            text_body="I didn't understand that. Type *HELP* for a list of commands, or try:\n• MENU — browse items\n• BILL — your bill\n• STATUS — order status\n• CANCEL — cancel your order"
         )
     )
     return intents
+
+
+# ====================================================================
+# CUSTOMER CANCELLATION FLOW
+# ====================================================================
+
+
+async def _handle_cancel_order_intent(
+    db: AsyncSession,
+    *,
+    conversation: WhatsAppConversation,
+    customer_mapping: WhatsAppCustomerMapping,
+) -> list[OutboundMessageIntent]:
+    """Show the customer's latest cancellable order(s) with a confirm/abort button."""
+    if not customer_mapping.user_id:
+        return [OutboundMessageIntent(text_body="You don't have any orders to cancel.")]
+
+    today = get_ist_now().date()
+    cancellable_result = await db.execute(
+        select(Order)
+        .where(
+            Order.customer_id == customer_mapping.user_id,
+            Order.status == "pending",
+            func.date(Order.order_date) == today,
+        )
+        .options(_selectinload(Order.vendor))
+        .order_by(Order.order_date.desc())
+        .limit(3)
+    )
+    cancellable_orders = cancellable_result.scalars().all()
+
+    if not cancellable_orders:
+        # Check if there are non-cancellable recent orders
+        recent_result = await db.execute(
+            select(Order)
+            .where(Order.customer_id == customer_mapping.user_id)
+            .options(_selectinload(Order.vendor))
+            .order_by(Order.order_date.desc())
+            .limit(1)
+        )
+        recent = recent_result.scalar_one_or_none()
+        if recent and recent.status in ("accepted", "preparing", "dispatched"):
+            return [
+                OutboundMessageIntent(
+                    text_body=(
+                        f"Your latest order ({str(recent.id)[:8]}) is already *{recent.status.replace('_', ' ')}* "
+                        f"and cannot be cancelled.\n\n"
+                        f"Please contact your vendor directly if you need to cancel."
+                    )
+                )
+            ]
+        return [OutboundMessageIntent(text_body="You don't have any pending orders to cancel right now.")]
+
+    if len(cancellable_orders) == 1:
+        order = cancellable_orders[0]
+        vendor_name = order.vendor.business_name if order.vendor else "Unknown"
+        return [
+            OutboundMessageIntent(
+                text_body=(
+                    f"❓ Cancel this order?\n\n"
+                    f"Order: {str(order.id)[:8]}\n"
+                    f"Vendor: {vendor_name}\n"
+                    f"Meal: {order.meal_type.title()}\n"
+                    f"Total: Rs {order.total_amount}"
+                ),
+                message_type="interactive_button",
+                interactive_payload={
+                    "buttons": [
+                        {"id": f"confirm_cancel:{order.id}", "title": "Yes, Cancel"},
+                        {"id": "cancel_no", "title": "No, Keep It"},
+                    ]
+                },
+            )
+        ]
+
+    # Multiple cancellable orders — show as list
+    rows = []
+    for order in cancellable_orders:
+        vendor_name = order.vendor.business_name if order.vendor else "Unknown"
+        rows.append({
+            "id": f"confirm_cancel:{order.id}",
+            "title": f"{vendor_name} - {order.meal_type.title()}"[:24],
+            "description": f"Rs {order.total_amount} | #{str(order.id)[:8]}",
+        })
+
+    return [
+        OutboundMessageIntent(
+            text_body=f"You have {len(cancellable_orders)} pending orders today. Which one do you want to cancel?",
+            message_type="interactive_list",
+            interactive_payload={
+                "button_text": "Choose order",
+                "sections": [
+                    {
+                        "title": "Pending orders",
+                        "rows": rows,
+                    }
+                ],
+            },
+        )
+    ]
+
+
+async def _execute_customer_cancel(
+    db: AsyncSession,
+    *,
+    inbound: CanonicalInboundMessage,
+    conversation: WhatsAppConversation,
+    customer_mapping: WhatsAppCustomerMapping,
+    order_id: str,
+) -> list[OutboundMessageIntent]:
+    """Execute the cancellation after customer confirms."""
+    if not customer_mapping.user_id:
+        return [OutboundMessageIntent(text_body="Could not find your account. Please try again.")]
+
+    result = await db.execute(
+        select(Order)
+        .where(
+            Order.id == order_id,
+            Order.customer_id == customer_mapping.user_id,
+        )
+        .options(
+            _selectinload(Order.vendor),
+            _selectinload(Order.items).selectinload(OrderItem.menu_item),
+        )
+    )
+    order = result.scalar_one_or_none()
+
+    if not order:
+        return [OutboundMessageIntent(text_body="Order not found. It may have already been processed.")]
+
+    if order.status in ("cancelled", "cancelled_by_customer", "cancelled_by_vendor", "rejected", "failed_delivery"):
+        return [OutboundMessageIntent(text_body=f"Order {str(order.id)[:8]} is already cancelled.")]
+
+    if order.status in ("delivered",):
+        return [OutboundMessageIntent(text_body="Cannot cancel a delivered order.")]
+
+    if order.status in ("accepted", "preparing", "dispatched"):
+        return [
+            OutboundMessageIntent(
+                text_body=(
+                    f"Order {str(order.id)[:8]} is already *{order.status.replace('_', ' ')}* "
+                    f"and cannot be cancelled via WhatsApp.\n\n"
+                    f"Please contact the vendor directly."
+                )
+            )
+        ]
+
+    # Check cutoff time (mirror website logic)
+    vendor = order.vendor
+    if vendor:
+        cutoff_str = vendor.lunch_cutoff_time if order.meal_type == "lunch" else vendor.dinner_cutoff_time
+        if cutoff_str:
+            try:
+                h, m = map(int, cutoff_str.split(":"))
+                now = get_ist_now()
+                from datetime import time as dt_time
+                cutoff = dt_time(h, m)
+                if now.time() >= cutoff:
+                    return [
+                        OutboundMessageIntent(
+                            text_body=(
+                                f"Cannot cancel order after {cutoff_str} IST.\n"
+                                f"The cutoff time has passed. Please contact the vendor directly."
+                            )
+                        )
+                    ]
+            except (ValueError, AttributeError):
+                pass
+
+    # Execute cancellation
+    order.status = "cancelled_by_customer"
+    order.cancelled_by = customer_mapping.user_id
+    order.cancelled_at = get_ist_now()
+    order.cancellation_reason = "Cancelled by customer via WhatsApp"
+    await db.flush()
+
+    conversation.customer_state = "ready"
+    conversation.active_order_id = None
+
+    vendor_name = vendor.business_name if vendor else "Unknown"
+    intents = [
+        OutboundMessageIntent(
+            text_body=(
+                f"✅ Order {str(order.id)[:8]} has been cancelled.\n\n"
+                f"Vendor: {vendor_name}\n"
+                f"Meal: {order.meal_type.title()}\n"
+                f"Amount: Rs {order.total_amount}\n\n"
+                f"Type MENU to place a new order."
+            )
+        )
+    ]
+
+    # Notify vendor via WhatsApp
+    await _notify_vendor_customer_cancelled(
+        db,
+        order=order,
+        vendor=vendor,
+        customer_phone=inbound.from_phone,
+    )
+
+    return intents
+
+
+async def _notify_vendor_customer_cancelled(
+    db: AsyncSession,
+    *,
+    order: Order,
+    vendor,
+    customer_phone: str,
+) -> None:
+    """Notify the vendor via WhatsApp that a customer cancelled their order."""
+    from src.modules.whatsapp.services.dispatcher import deliver_outbound_message, queue_outbound_messages
+
+    vendor_profile_result = await db.execute(
+        select(WhatsAppVendorProfile).where(WhatsAppVendorProfile.vendor_id == vendor.id)
+    )
+    vendor_wa = vendor_profile_result.scalar_one_or_none()
+    if not vendor_wa:
+        return
+
+    vendor_conv_result = await db.execute(
+        select(WhatsAppConversation).where(
+            WhatsAppConversation.phone_number == vendor_wa.phone_number,
+            WhatsAppConversation.role == "vendor",
+        )
+    )
+    vendor_conv = vendor_conv_result.scalar_one_or_none()
+    if not vendor_conv:
+        return
+
+    # Look up customer name
+    customer_name = "Unknown"
+    if order.customer_id:
+        from src.shared.models import User
+        cust_user_result = await db.execute(select(User).where(User.id == order.customer_id))
+        cust_user = cust_user_result.scalar_one_or_none()
+        if cust_user:
+            customer_name = cust_user.name or f"Customer ...{customer_phone[-4:]}"
+
+    cancel_text = (
+        f"❌ Order cancelled by customer\n"
+        f"Order ID: {str(order.id)[:8]}\n"
+        f"Customer: {customer_name}\n"
+        f"Meal: {order.meal_type.title()}\n"
+        f"Total: Rs {order.total_amount}\n"
+        f"Reason: {order.cancellation_reason or 'No reason given'}"
+    )
+    intent = OutboundMessageIntent(text_body=cancel_text)
+
+    queued_messages = await queue_outbound_messages(db, conversation=vendor_conv, intents=[intent])
+    for queued in queued_messages:
+        try:
+            await deliver_outbound_message(db, conversation=vendor_conv, message=queued)
+        except Exception:
+            queued.status = "failed"
+            await db.flush()
